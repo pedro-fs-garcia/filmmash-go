@@ -124,7 +124,13 @@ func TestDayAndSharing(t *testing.T) {
 	v := DailyView{Date: "2026-10-13", Score: 150, Outcomes: []Outcome{{Reel: 1, Film: "Never share this answer", Correct: true, Takes: 2, Points: 150}}}
 	u, _ := url.Parse(shareMessage(v, "https://example.com"))
 	message := u.Query().Get("text")
-	if !strings.HasPrefix(message, "Freeze Frame") || strings.Contains(message, "Never share") || !strings.Contains(message, "2026-10-13") || !strings.Contains(message, "150 / 1000") {
+	if !strings.Contains(message, "Freeze Frame") || strings.Contains(message, "Never share") || !strings.Contains(message, "date=2026-10-13") || !strings.Contains(message, "150/1000") {
 		t.Fatal("invalid share payload")
+	}
+	// A correct guess on the second take renders as one used (✗) mark, the
+	// correct (✓) mark, then two unused (·) marks. Plain-text symbols, not
+	// emoji — see reelRow's comment for why.
+	if !strings.Contains(message, "✗✓··") {
+		t.Fatal("expected reel row for a correct 2nd-take guess")
 	}
 }

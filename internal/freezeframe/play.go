@@ -27,6 +27,25 @@ type Outcome struct {
 	Takes   int    `json:"takes"`
 	Points  int    `json:"points"`
 }
+
+// Quip reacts to how the reel actually went, not just whether it was a
+// win — a method (not a stored field) so it stays free to change without
+// touching the JSON already persisted in freeze_frame_plays.progress.
+func (o Outcome) Quip() string {
+	if !o.Correct {
+		return "That one got away."
+	}
+	switch o.Takes {
+	case 1:
+		return "Nailed it cold."
+	case 2:
+		return "Took a second look, but you got there."
+	case 3:
+		return "Cutting it close — still a win."
+	default:
+		return "Clutch save on the last frame."
+	}
+}
 type PlayProgress struct {
 	Current  int       `json:"current"`
 	Guesses  []int32   `json:"guesses"`
@@ -212,6 +231,25 @@ type DailyView struct {
 	Error    string
 }
 
+// ScorePercent drives the running-total bar on the reel-complete card.
+func (v DailyView) ScorePercent() int {
+	return v.Score * 100 / 1000
+}
+
+// FinalQuip reacts to the finished score, same spirit as Outcome.Quip.
+func (v DailyView) FinalQuip() string {
+	switch {
+	case v.Score == 1000:
+		return "Perfect screening."
+	case v.Score >= 700:
+		return "Sharp eye tonight."
+	case v.Score >= 400:
+		return "Caught more than you missed."
+	default:
+		return "Tough crowd tonight."
+	}
+}
+
 func dailyView(g Game, p Play, signedIn bool) DailyView {
 	v := DailyView{Date: g.ValidAt.Format("2006-01-02"), GameID: g.ID, Reel: p.Progress.Current + 1, Take: len(p.Progress.Guesses) + 1, Score: p.Score, Outcomes: p.Progress.Outcomes, Finished: p.Finished, Pending: p.Progress.Pending, SignedIn: signedIn, NextAt: gameDay(time.Now()).AddDate(0, 0, 1).Unix()}
 	if p.Progress.Pending && len(p.Progress.Outcomes) > 0 {
@@ -234,14 +272,40 @@ func dailyView(g Game, p Play, signedIn bool) DailyView {
 	return v
 }
 
-func shareMessage(v DailyView, baseURL string) string {
-	text := fmt.Sprintf("Freeze Frame · %s\n%d / 1000 points\n", v.Date, v.Score)
-	for _, outcome := range v.Outcomes {
-		mark := "✗"
-		if outcome.Correct {
-			mark = "✓"
-		}
-		text += fmt.Sprintf("Reel %d: %s %d takes · %d points\n", outcome.Reel, mark, outcome.Takes, outcome.Points)
+// reelRow renders a reel's outcome as four Wordle-style marks: one per
+// take, ✗ for a used-up wrong guess (also the mark for the fourth take if
+// the reel was never solved), ✓ for the correct take, and a middle dot for
+// takes never needed. This keeps the share grid spoiler-free — no film
+// names, just shape — while reading at a glance. Deliberately plain-text
+// symbols (the same ✓/✗ used elsewhere in the app) rather than emoji: the
+// colored-square emoji this used before depend on a color emoji font that
+// not every WhatsApp client has, and render as unreadable tofu boxes
+// without it.
+func reelRow(o Outcome) string {
+	row := ""
+	for i := 1; i < o.Takes; i++ {
+		row += "✗"
 	}
-	return "https://wa.me/?text=" + url.QueryEscape(text+baseURL+"/ui/freezeframe/?date="+v.Date)
+	if o.Correct {
+		row += "✓"
+	} else {
+		row += "✗"
+	}
+	for i := o.Takes; i < 4; i++ {
+		row += "·"
+	}
+	return row
+}
+
+func shareMessage(v DailyView, baseURL string) string {
+	display := v.Date
+	if parsed, err := time.Parse("2006-01-02", v.Date); err == nil {
+		display = parsed.Format("Jan 2")
+	}
+	text := fmt.Sprintf("*Freeze Frame* · %s\n*%d/1000* pts\n\n", display, v.Score)
+	for _, outcome := range v.Outcomes {
+		text += reelRow(outcome) + "\n"
+	}
+	text += "\nGuess today's stills → " + baseURL + "/ui/freezeframe/?date=" + v.Date
+	return "https://wa.me/?text=" + url.QueryEscape(text)
 }

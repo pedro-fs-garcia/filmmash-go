@@ -21,6 +21,13 @@ func (h *Handler) renderDaily(w http.ResponseWriter, r *http.Request, v DailyVie
 		http.Error(w, "Could not display the game. Please try again.", 500)
 		return
 	}
+	if v.Pending || v.Finished {
+		// Lets the client briefly hold on the still and let it "resolve"
+		// before swapping to the results card, without delaying the far
+		// more frequent wrong-guess-same-reel response (see base.html's
+		// htmx:beforeSwap listener).
+		w.Header().Set("X-FF-Resolve", "1")
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = buf.WriteTo(w)
 }

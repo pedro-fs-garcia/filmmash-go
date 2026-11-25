@@ -1035,7 +1035,11 @@
             font-weight: 700;
             line-height: 1.1;
         }
-        .ff-results-number span {
+        /* Scoped to this class, not just "span", so the count-up span
+           carrying the actual number (see data-ff-countup) keeps the
+           parent's huge font-size instead of inheriting this label
+           treatment too. */
+        .ff-results-number-label {
             display: block;
             margin-top: 0.75rem;
             font-size: 0.85rem;
@@ -1066,6 +1070,114 @@
             outline-offset: 4px;
         }
 
+        /* ---- Reel-complete card: outcome line, stat panel, primary CTA */
+        .ff-outcome-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 0.6rem;
+            margin: 0.6rem 0 0;
+            color: var(--ivory-dim);
+            font-size: 0.85rem;
+            letter-spacing: 0.04em;
+        }
+
+        .ff-outcome-mark {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 1.4rem;
+            height: 1.4rem;
+            color: var(--gold-bright);
+            border: 1px solid currentColor;
+            font-size: 0.75rem;
+            line-height: 1;
+        }
+
+        .ff-outcome-mark.is-wrong {
+            color: var(--ivory-dim);
+            border-style: dashed;
+        }
+
+        .ff-outcome-film {
+            color: var(--ivory);
+            font-weight: 700;
+        }
+
+        .ff-outcome-sep {
+            opacity: 0.5;
+        }
+
+        /* The payoff of the card: points earned, with the running total as
+           a visual bar underneath rather than a line of plain text. Reuses
+           .ff-progress/.ff-progress-fill, so it gets the same fill-in
+           animation and film-strip texture as the reel-progress bar up
+           top, for free. */
+        .ff-stat-panel {
+            margin-top: 1.75rem;
+            padding: 1.5rem 1.25rem 1.75rem;
+            background: rgba(201, 162, 75, 0.06);
+            border: 1px solid var(--line);
+        }
+
+        .ff-stat-panel .ff-results-number {
+            margin-top: 0.4rem;
+        }
+
+        .ff-progress.ff-score-bar {
+            width: 100%;
+            max-width: 320px;
+            margin: 0.75rem auto 0;
+        }
+
+        .ff-score-bar-label {
+            margin: 0.6rem 0 0;
+            color: var(--ivory-dim);
+            font-size: 0.75rem;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+        }
+
+        /* The primary action on a card full of secondary links — filled
+           gold rather than the outlined .ff-results-link treatment, same
+           gold-on-noir language as the avatar/CTA elements elsewhere. */
+        .ff-cta {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.75rem;
+            margin-top: 2rem;
+            padding: 1rem 2.25rem;
+            font: inherit;
+            font-weight: 700;
+            font-size: 0.85rem;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            color: var(--noir-black);
+            background: linear-gradient(180deg, var(--gold-bright), var(--gold));
+            border: 1px solid var(--gold-bright);
+            cursor: pointer;
+            box-shadow: 0 6px 20px rgba(201, 162, 75, 0.25);
+            transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+        }
+
+        .ff-cta:hover, .ff-cta:focus-visible {
+            transform: translateY(-2px);
+            filter: brightness(1.05);
+            box-shadow: 0 10px 28px rgba(201, 162, 75, 0.4);
+            outline: none;
+        }
+
+        .ff-cta:focus-visible {
+            outline: 2px solid var(--ivory);
+            outline-offset: 3px;
+        }
+
+        .ff-cta:active {
+            transform: translateY(0);
+            box-shadow: 0 4px 14px rgba(201, 162, 75, 0.3);
+        }
+
         .ff-next {
             align-self: center;
             display: flex;
@@ -1091,6 +1203,120 @@
         .ff-next-icon {
             width: 1.1rem;
             height: 1.1rem;
+        }
+
+        /* ---- Microinteractions ------------------------------------
+           Every swap of #ff-round (new take, new reel, results) tears
+           down and rebuilds these nodes, so there's no "before" state to
+           transition from — each animation instead plays once on mount,
+           which CSS does automatically for a freshly-inserted element. */
+
+        /* Clicked immediately on answer, before the server round-trip
+           resolves (see base.html's click listener). */
+        .ff-option.is-guessing {
+            color: var(--gold-bright);
+            border-color: var(--gold-bright);
+            box-shadow: 0 0 18px rgba(201, 162, 75, 0.3);
+            animation: ff-pulse 0.7s ease-in-out infinite;
+        }
+
+        @keyframes ff-pulse {
+            50% { opacity: 0.55; }
+        }
+
+        /* Server marks the wrong pick with .ff-option-wrong on the swap
+           that reveals it — give it a tactile "no" instead of just
+           appearing dimmed. */
+        .ff-option.ff-option-wrong {
+            animation: ff-shake 0.4s ease-in-out;
+        }
+
+        @keyframes ff-shake {
+            10%, 90% { transform: translateX(-1px); }
+            20%, 80% { transform: translateX(2px); }
+            30%, 50%, 70% { transform: translateX(-4px); }
+            40%, 60% { transform: translateX(4px); }
+        }
+
+        .ff-take-feedback {
+            animation: ff-slide-down 0.35s ease-out;
+        }
+
+        @keyframes ff-slide-down {
+            from { opacity: 0; transform: translateY(-6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Each new still fades in rather than popping in with the swap. */
+        .ff-frame {
+            animation: ff-frame-in 0.5s ease;
+        }
+
+        @keyframes ff-frame-in {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        /* Held for the ~320ms window base.html's beforeSwap listener waits
+           on a resolving answer (correct, or takes exhausted) before it
+           swaps in the results card — a still coming alive for a beat
+           instead of snapping straight to the score. Scoped to the frame
+           alone; the quiz chrome around it doesn't move. */
+        .ff-frame.ff-frame-resolve {
+            animation: ff-frame-resolve 0.32s ease-in forwards;
+        }
+
+        @keyframes ff-frame-resolve {
+            to { transform: scale(1.06); filter: contrast(1.1) brightness(1.1) saturate(1.15); }
+        }
+
+        /* The fill's width is already correct on mount (set by the
+           data-seq rules above); scaling it in from zero reads as the
+           bar "catching up" to the current reel. */
+        .ff-progress-fill {
+            transform-origin: left;
+            animation: ff-fill-in 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        @keyframes ff-fill-in {
+            from { transform: scaleX(0); }
+            to { transform: scaleX(1); }
+        }
+
+        /* The results/outcome card rises into place on its own mount (no
+           whole-page crossfade — that faded the quiz chrome too on every
+           wrong guess, which just needs the frame itself to change), and
+           the earned-points number pops in with a touch of overshoot —
+           the payoff for the choice that was just made. */
+        .ff-results {
+            animation: ff-card-in 0.4s ease;
+        }
+
+        @keyframes ff-card-in {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .ff-results-number {
+            animation: ff-score-pop 0.5s cubic-bezier(0.2, 0.8, 0.3, 1.3);
+        }
+
+        @keyframes ff-score-pop {
+            0% { opacity: 0; transform: scale(0.85); }
+            60% { opacity: 1; transform: scale(1.04); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .ff-option.is-guessing,
+            .ff-option.ff-option-wrong,
+            .ff-take-feedback,
+            .ff-frame,
+            .ff-progress-fill,
+            .ff-results,
+            .ff-results-number {
+                animation: none;
+            }
         }
 
         /* Stack the still over the answers before the two columns get too
@@ -1715,6 +1941,29 @@
             }
             countdowns(); setInterval(countdowns, 1000);
             document.addEventListener('htmx:afterSwap', countdowns);
+            // Freeze Frame — count the earned/final score up from zero
+            // instead of it just appearing, so landing on the number after
+            // an answer feels like a payoff rather than a label.
+            var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            function countUps() {
+                document.querySelectorAll('[data-ff-countup]').forEach(function (el) {
+                    if (el.dataset.ffCounted) return;
+                    el.dataset.ffCounted = '1';
+                    var target = Number(el.dataset.ffCountup) || 0;
+                    if (reduceMotion) { el.textContent = target; return; }
+                    var start = null, duration = 650;
+                    function tick(now) {
+                        if (start === null) start = now;
+                        var progress = Math.min(1, (now - start) / duration);
+                        var eased = 1 - Math.pow(1 - progress, 3);
+                        el.textContent = Math.round(target * eased);
+                        if (progress < 1) requestAnimationFrame(tick);
+                    }
+                    requestAnimationFrame(tick);
+                });
+            }
+            countUps();
+            document.addEventListener('htmx:afterSwap', countUps);
             document.addEventListener('click', function (event) {
                 if (!event.target.closest('[data-preview-frames]')) return;
                 var grid = document.querySelector('.ff-curation-grid');
@@ -1730,6 +1979,34 @@
                 var message = round.querySelector('[data-ff-error]');
                 if (!message) { message = document.createElement('p'); message.dataset.ffError = ''; message.setAttribute('role', 'alert'); round.prepend(message); }
                 message.textContent = 'Your take could not be saved. Refresh to resume your game.';
+            });
+            // Freeze Frame — mark the clicked option as "guessing" the instant
+            // it's clicked, before the server round-trip resolves. The class
+            // dies with the DOM node on the next htmx swap, so there's
+            // nothing to clean up.
+            document.addEventListener('click', function (event) {
+                var btn = event.target.closest('.ff-option[type="submit"]');
+                if (btn) btn.classList.add('is-guessing');
+            });
+            // Freeze Frame — when an answer resolves the reel (correct, or
+            // the last of four takes), hold on the still for a beat and
+            // let it "resolve" (see .ff-frame-resolve) before swapping to
+            // the results card. The server marks this with X-FF-Resolve so
+            // the far more common "wrong, try again" response — which
+            // should stay snappy — never pays this delay.
+            document.body.addEventListener('htmx:beforeSwap', function (event) {
+                if (reduceMotion || event.target.id !== 'ff-round') return;
+                if (!window.htmx || typeof htmx.swap !== 'function') return;
+                var xhr = event.detail.xhr;
+                if (!xhr || xhr.getResponseHeader('X-FF-Resolve') !== '1') return;
+                var frame = event.target.querySelector('.ff-frame');
+                if (!frame) return;
+                event.detail.shouldSwap = false;
+                frame.classList.add('ff-frame-resolve');
+                var target = event.target, content = event.detail.serverResponse;
+                setTimeout(function () {
+                    htmx.swap(target, content, { swapStyle: 'innerHTML' }, { select: '#ff-round > *' });
+                }, 320);
             });
         })();
     </script>

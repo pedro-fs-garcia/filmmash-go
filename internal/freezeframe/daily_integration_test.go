@@ -170,10 +170,10 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 			html = post("/ui/freezeframe/submit_answer", last)
 		}
 	}
-	if !strings.Contains(html, "That's a wrap.") || !strings.Contains(html, ">500<span>") {
+	if !strings.Contains(html, "That's a wrap.") || !strings.Contains(html, `data-ff-countup="500"`) {
 		t.Fatal("final score/results incorrect")
 	}
-	if !strings.Contains(get("/ui/freezeframe/"), ">500<span>") {
+	if !strings.Contains(get("/ui/freezeframe/"), `data-ff-countup="500"`) {
 		t.Fatal("completed game restarted")
 	}
 	var userID uuid.UUID
@@ -193,13 +193,13 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 	}
 	base, _ := url.Parse(server.URL)
 	jar.SetCookies(base, []*http.Cookie{{Name: "session", Value: token, Path: "/"}})
-	if !strings.Contains(get("/ui/freezeframe/"), ">500<span>") {
+	if !strings.Contains(get("/ui/freezeframe/"), `data-ff-countup="500"`) {
 		t.Fatal("login lost guest result")
 	}
 	secondJar, _ := cookiejar.New(nil)
 	secondJar.SetCookies(base, []*http.Cookie{{Name: "session", Value: token, Path: "/"}})
 	client.Jar = secondJar
-	if !strings.Contains(get("/ui/freezeframe/"), ">500<span>") {
+	if !strings.Contains(get("/ui/freezeframe/"), `data-ff-countup="500"`) {
 		t.Fatal("other device replayed day")
 	}
 	history := get("/ui/freezeframe/history")
@@ -227,7 +227,7 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 			html = post("/ui/freezeframe/next", url.Values{"date": {day}})
 		}
 	}
-	if !strings.Contains(html, ">1000<span>") {
+	if !strings.Contains(html, `data-ff-countup="1000"`) {
 		t.Fatal("archive score wrong")
 	}
 	if !strings.Contains(get("/ui/freezeframe/history"), "Current streak: 1 days") {
