@@ -89,3 +89,23 @@ SELECT id FROM films WHERE imdb_id IS NULL ORDER BY id;
 
 -- name: UpdateFilmImdb :exec
 UPDATE films SET imdb_id = sqlc.narg(imdb_id) WHERE id = sqlc.arg(id);
+
+-- name: SelectRandomContemporaryFilms :many
+WITH source AS (
+    SELECT src.id, src.title, src.release_year, src.imdb_id FROM films src WHERE src.id = sqlc.arg(film_id)
+)
+SELECT id, title, release_year
+FROM (
+    SELECT f.id, f.title, f.release_year
+    FROM films f, source s
+    WHERE f.id <> s.id
+      AND lower(f.title) <> lower(s.title)
+      AND (f.imdb_id IS NULL OR f.imdb_id IS DISTINCT FROM s.imdb_id)
+    ORDER BY ABS(f.release_year - s.release_year), random()
+    LIMIT sqlc.arg(results)::int * 3
+) nearest
+ORDER BY random()
+LIMIT sqlc.arg(results)::int;
+
+-- name: LockForUpdate :one
+SELECT id FROM films WHERE id = sqlc.arg(id) FOR UPDATE;

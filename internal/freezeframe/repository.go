@@ -2,12 +2,14 @@ package freezeframe
 
 import (
 	"context"
+	"encoding/json"
 	"filmmash/internal/database"
 	"filmmash/internal/database/dbgen"
 	"filmmash/internal/film"
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -270,4 +272,213 @@ func (r *repository) InsertReelFrames(ctx context.Context, reelId int32, reelFra
 		return nil, batchErr
 	}
 	return ids, nil
+}
+
+func (r *repository) GetFramesForGame(ctx context.Context, filmID int32) ([]Frame, error) {
+	rows, err := r.queries(ctx).GetFramesForGame(ctx, filmID)
+	if err != nil {
+		return nil, database.ParseDBError(fmt.Sprintf("getting frames for film (id: %d)", filmID), err)
+	}
+	frames := make([]Frame, len(rows))
+	for i, row := range rows {
+		var co int16
+		if row.CuratedOrder != nil {
+			co = *row.CuratedOrder
+		}
+		frames[i] = Frame{
+			ID:           row.ID,
+			FilmID:       filmID,
+			ImagePath:    row.ImagePath,
+			CuratedOrder: co,
+			Approved:     true,
+		}
+	}
+	return frames, nil
+}
+
+func (r *repository) ResetFilmFrames(ctx context.Context, filmID int32) error {
+	if err := r.queries(ctx).ResetFilmFrames(ctx, filmID); err != nil {
+		return database.ParseDBError(fmt.Sprintf("resetting frames for film (id: %d)", filmID), err)
+	}
+	return nil
+}
+
+func (r *repository) ApproveFrames(ctx context.Context, filmID int32, orders map[int32]int16) (int64, error) {
+	frameIDs := make([]int32, 0, len(orders))
+	curatedOrders := make([]int16, 0, len(orders))
+	for frameID, order := range orders {
+		frameIDs = append(frameIDs, frameID)
+		curatedOrders = append(curatedOrders, order)
+	}
+	rows, err := r.queries(ctx).ApproveFrames(ctx, dbgen.ApproveFramesParams{
+		FilmID:        filmID,
+		FrameIds:      frameIDs,
+		CuratedOrders: curatedOrders,
+	})
+	if err != nil {
+		return 0, database.ParseDBError(fmt.Sprintf("approving frames (film_id: %d)", filmID), err)
+	}
+	return rows, nil
+}
+
+func (r *repository) InsertFilmFrames(ctx context.Context, filmID int32, imagePaths []string) error {
+	err := r.queries(ctx).InsertFilmFrames(ctx, dbgen.InsertFilmFramesParams{FilmID: filmID, ImagePaths: imagePaths})
+	if err != nil {
+		return database.ParseDBError(fmt.Sprintf("inserting frames for film (id: %d)", filmID), err)
+	}
+	return nil
+}
+
+func (r *repository) ListFilmsWithApprovedFrameCount(ctx context.Context) ([]CuratedFilm, error) {
+	rows, err := r.queries(ctx).ListFilmsWithApprovedFrameCount(ctx)
+	if err != nil {
+		return nil, database.ParseDBError("listing films with approved frame count", err)
+	}
+	films := make([]CuratedFilm, len(rows))
+	for i, row := range rows {
+		films[i] = CuratedFilm{ID: row.ID, Title: row.Title, Year: int(row.ReleaseYear), Frames: int(row.ApprovedFrames), Ranks: int(row.ApprovedRanks)}
+	}
+	return films, nil
+}
+
+func (r *repository) ListFilmFrames(ctx context.Context, filmID int32) ([]CuratedFrame, error) {
+	rows, err := r.queries(ctx).ListFilmFrames(ctx, filmID)
+	if err != nil {
+		return nil, database.ParseDBError(fmt.Sprintf("listing frames for film (id: %d)", filmID), err)
+	}
+	frames := make([]CuratedFrame, len(rows))
+	for i, row := range rows {
+		frames[i] = CuratedFrame{ID: row.ID, Path: row.ImagePath, Order: int(row.CuratedOrder), Approved: row.Approved}
+	}
+	return frames, nil
+}
+
+func (r *repository) CountCoveredDays(ctx context.Context, from time.Time) (int, error) {
+	days, err := r.queries(ctx).CountCoveredDays(ctx, dbgen.CountCoveredDaysParams{
+		FromDay:      pgtype.Date{Time: from, Valid: true},
+		ReelsPerGame: ReelsPerGame,
+	})
+	if err != nil {
+		return 0, database.ParseDBError("counting covered days", err)
+	}
+	return int(days), nil
+}
+
+func (r *repository) AdoptGuestPlays(ctx context.Context, userKey string, userID uuid.UUID, guestKey string) error {
+	err := r.queries(ctx).AdoptGuestPlays(ctx, dbgen.AdoptGuestPlaysParams{UserKey: userKey, UserID: userID, GuestKey: guestKey})
+	if err != nil {
+		return database.ParseDBError("adopting guest plays", err)
+	}
+	return nil
+}
+
+func (r *repository) EnsurePlay(ctx context.Context, gameID int32, playerKey string, userID *uuid.UUID) error {
+	err := r.queries(ctx).EnsurePlay(ctx, dbgen.EnsurePlayParams{GameID: gameID, PlayerKey: playerKey, UserID: userID})
+	if err != nil {
+		return database.ParseDBError(fmt.Sprintf("creating play (game_id: %d)", gameID), err)
+	}
+	return nil
+}
+
+func (r *repository) GetPlayForUpdate(ctx context.Context, gameID int32, playerKey string) (Play, error) {
+	row, err := r.queries(ctx).GetPlayForUpdate(ctx, dbgen.GetPlayForUpdateParams{GameID: gameID, PlayerKey: playerKey})
+	if err != nil {
+		return Play{}, database.ParseDBError(fmt.Sprintf("locking play (game_id: %d)", gameID), err)
+	}
+	p := Play{ID: row.ID, Score: int(row.Score), Finished: row.Finished}
+	if err = json.Unmarshal(row.Progress, &p.Progress); err != nil {
+		return Play{}, fmt.Errorf("decoding play progress (id: %s): %w", row.ID, err)
+	}
+	return p, nil
+}
+
+func (r *repository) UpdatePlay(ctx context.Context, p Play) error {
+	progress, err := json.Marshal(p.Progress)
+	if err != nil {
+		return fmt.Errorf("encoding play progress (id: %s): %w", p.ID, err)
+	}
+	err = r.queries(ctx).UpdatePlay(ctx, dbgen.UpdatePlayParams{ID: p.ID, Progress: progress, Score: int32(p.Score), Finished: p.Finished})
+	if err != nil {
+		return database.ParseDBError(fmt.Sprintf("updating play (id: %s)", p.ID), err)
+	}
+	return nil
+}
+
+func (r *repository) LockGameDay(ctx context.Context, day time.Time) error {
+	if err := r.queries(ctx).LockGameDay(ctx, gameDay(day).Unix()/86400); err != nil {
+		return database.ParseDBError(fmt.Sprintf("locking game day (%s)", day.Format(time.DateOnly)), err)
+	}
+	return nil
+}
+
+func (r *repository) CountCuratedFrames(ctx context.Context, g Game) (int, error) {
+	var params dbgen.CountCuratedFramesParams
+	for _, reel := range g.Reels {
+		for _, rf := range reel.ReelFrames {
+			params.FilmIds = append(params.FilmIds, int32(reel.Film.Id))
+			params.ImagePaths = append(params.ImagePaths, rf.Frame.ImagePath)
+			params.Ranks = append(params.Ranks, rf.Seq)
+		}
+	}
+	count, err := r.queries(ctx).CountCuratedFrames(ctx, params)
+	if err != nil {
+		return 0, database.ParseDBError("counting curated frames", err)
+	}
+	return int(count), nil
+}
+
+type historyEntry struct {
+	Day        time.Time
+	Score      int
+	Finished   bool
+	Started    bool
+	Outcomes   []Outcome
+	FinishedAt *time.Time
+}
+
+func (r *repository) ListUserHistory(ctx context.Context, userID uuid.UUID, until time.Time) ([]historyEntry, error) {
+	rows, err := r.queries(ctx).ListUserHistory(ctx, dbgen.ListUserHistoryParams{
+		UserID:   userID,
+		UntilDay: pgtype.Date{Time: until, Valid: true},
+	})
+	if err != nil {
+		return nil, database.ParseDBError(fmt.Sprintf("listing history (user_id: %s)", userID), err)
+	}
+	entries := make([]historyEntry, len(rows))
+	for i, row := range rows {
+		var progress PlayProgress
+		if err = json.Unmarshal(row.Progress, &progress); err != nil {
+			return nil, fmt.Errorf("decoding play progress (%s): %w", row.ValidAt.Time.Format(time.DateOnly), err)
+		}
+		entries[i] = historyEntry{
+			Day:        row.ValidAt.Time,
+			Score:      int(row.Score),
+			Finished:   row.Finished,
+			Started:    row.Started,
+			Outcomes:   progress.Outcomes,
+			FinishedAt: row.FinishedAt,
+		}
+	}
+	return entries, nil
+}
+
+type leaderboardEntry struct {
+	UserID string
+	Score  int
+	Games  int
+}
+
+func (r *repository) ListLeaderboard(ctx context.Context, day time.Time, overall bool) ([]leaderboardEntry, error) {
+	rows, err := r.queries(ctx).ListLeaderboard(ctx, dbgen.ListLeaderboardParams{
+		Overall: overall,
+		Day:     pgtype.Date{Time: day, Valid: true},
+	})
+	if err != nil {
+		return nil, database.ParseDBError("listing leaderboard", err)
+	}
+	entries := make([]leaderboardEntry, len(rows))
+	for i, row := range rows {
+		entries[i] = leaderboardEntry{UserID: row.UserID, Score: int(row.Score), Games: int(row.Games)}
+	}
+	return entries, nil
 }

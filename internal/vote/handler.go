@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"filmmash/internal/auth"
 	"filmmash/internal/duel"
 	"filmmash/internal/middleware"
 	"filmmash/internal/view"
@@ -30,37 +29,6 @@ func NewHandler(logger *slog.Logger, rvuc *RegisterVoteUC, lvuc *ListVotesUC) *H
 		registerVoteUC: rvuc,
 		listVoteUC:     lvuc,
 	}
-}
-
-func (h *Handler) MyVotesHandler(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	reqId := middleware.GetRequestID(ctx)
-	log := h.logger.With(slog.String("method", "MyVotesHandler"), slog.String("request_id", reqId))
-
-	session, ok := auth.SessionFromContext(ctx)
-	if !ok {
-		http.Redirect(w, r, "/auth/login?next=/ui/my_votes", http.StatusSeeOther)
-		return
-	}
-
-	matchups, err := h.listVoteUC.ListMyVotes(ctx, session.UserID)
-	if err != nil {
-		log.ErrorContext(ctx, "listing user's votes", slog.String("error", err.Error()))
-		http.Error(w, "Failed to fetch users votes", http.StatusInternalServerError)
-		return
-	}
-
-	buf := bytes.Buffer{}
-	err = view.TemplateCache["myVotesPage"].ExecuteTemplate(&buf, "base", matchups)
-	if err != nil {
-		log.ErrorContext(ctx, "Failed to render HTML template", slog.String("error", err.Error()))
-		http.Error(w, "Error mounting HTML file", http.StatusInternalServerError)
-		return
-	}
-
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
-	_, _ = buf.WriteTo(w)
 }
 
 type filmVotesView struct {

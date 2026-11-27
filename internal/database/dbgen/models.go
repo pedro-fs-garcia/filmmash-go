@@ -12,15 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-type Answer struct {
-	ID                int32
-	ReelID            int32
-	ReelAlternativeID int32
-	UserID            uuid.UUID
-	FramesRevealed    int16
-	CreatedAt         time.Time
-}
-
 type Director struct {
 	ID   int32
 	Name string
@@ -52,9 +43,9 @@ type Frame struct {
 	ID           int32
 	FilmID       int32
 	ImagePath    string
-	CreatedAt    time.Time
 	CuratedOrder *int16
 	Approved     bool
+	CreatedAt    time.Time
 }
 
 type FreezeFramePlay struct {

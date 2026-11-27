@@ -31,9 +31,10 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 	}
 	defer cleanup()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	service := NewService(logger, NewRepository(pool), database.NewTxManager(pool))
-	h := NewHandler(logger, service)
-	h.ConfigureDaily(nil, "https://example.com")
+	txm := database.NewTxManager(pool)
+	filmService := film.NewService(logger, film.NewRepository(pool), txm, nil)
+	service := NewService(logger, NewRepository(pool), txm, nil, filmService)
+	h := NewHandler(logger, service, "https://example.com")
 	g := Game{ValidAt: gameDay(time.Now())}
 	for i := 0; i < 5; i++ {
 		id := 990000 + i
@@ -71,7 +72,7 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, e := h.withPlay(ctx, g, "guest:concurrency-test", nil, func(p *Play) error { return applyTake(p, g, g.Reels[0].ID, g.Reels[0].Alternatives[0].ID, 1) })
+			_, e := service.withPlay(ctx, g, "guest:concurrency-test", nil, func(p *Play) error { return applyTake(p, g, g.Reels[0].ID, g.Reels[0].Alternatives[0].ID, 1) })
 			results <- e
 		}()
 	}
@@ -90,15 +91,16 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 	}
 	authService := auth.NewService(logger, nil, auth.NewRepository(pool), database.NewTxManager(pool))
 	mux := http.NewServeMux()
-	mux.HandleFunc("/ui/freezeframe/", authService.SessionMiddleware(h.DailyGame))
-	mux.HandleFunc("/ui/freezeframe/submit_answer", authService.SessionMiddleware(h.DailyAnswer))
-	mux.HandleFunc("/ui/freezeframe/next", authService.SessionMiddleware(h.DailyNext))
-	mux.HandleFunc("/ui/history", authService.SessionMiddleware(func(w http.ResponseWriter, r *http.Request) {
-		session, ok := h.requireAccount(w, r)
-		if !ok {
-			return
+	mux.HandleFunc("/ui/freezeframe/", authService.SessionMiddleware(h.GetRound))
+	mux.HandleFunc("/ui/freezeframe/submit_answer", authService.SessionMiddleware(h.SubmitAnswer))
+	mux.HandleFunc("/ui/freezeframe/next", authService.SessionMiddleware(h.NextRound))
+	mux.Handle("/ui/history", authService.SessionCtx(auth.RequireAccount(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		session, _ := auth.SessionFromContext(r.Context())
+		var deviceToken *uuid.UUID
+		if token, ok := GetDeviceToken(r); ok {
+			deviceToken = &token
 		}
-		days, streak, e := h.GetUserHistory(w, r, session.UserID)
+		days, streak, e := service.GetUserHistory(r.Context(), session.UserID, deviceToken)
 		if e != nil {
 			http.Error(w, e.Error(), http.StatusInternalServerError)
 			return
@@ -108,9 +110,9 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 			score = days[0].Score
 		}
 		fmt.Fprintf(w, "score=%d streak=%d", score, streak)
-	}))
-	mux.HandleFunc("/ui/freezeframe/leaderboard", authService.SessionMiddleware(h.Leaderboard))
-	for path, handler := range map[string]http.HandlerFunc{"/admin/freezeframe": h.AdminFrames, "/admin/freezeframe/import": h.ImportFrames, "/admin/freezeframe/curate": h.SaveFrames, "/admin/freezeframe/schedule": h.ScheduleGame} {
+	}))))
+	mux.Handle("/ui/freezeframe/leaderboard", authService.SessionCtx(auth.RequireAccount(http.HandlerFunc(h.Leaderboard))))
+	for path, handler := range map[string]http.HandlerFunc{"/admin/freezeframe": h.CurationPage, "/admin/freezeframe/import": h.ImportBackdrops, "/admin/freezeframe/curate": h.SaveCuration, "/admin/freezeframe/schedule": h.ScheduleGame} {
 		mux.Handle(path, authService.SessionCtx(auth.RequiresRole("admin")(handler)))
 	}
 	server := httptest.NewServer(mux)
@@ -283,7 +285,7 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 		w.Write([]byte(`{"backdrops":[{"file_path":"/newfixture.jpg","width":1280,"height":720}]}`))
 	}))
 	defer tmdbServer.Close()
-	h.tmdbClient = tmdb.NewClient(tmdbServer.URL, "test")
+	service.tmdbClient = tmdb.NewClient(tmdbServer.URL, "test")
 	post("/admin/freezeframe/import", url.Values{"film_id": {"990000"}})
 	for _, reel := range g.Reels {
 		values := url.Values{"film_id": {strconv.Itoa(reel.Film.Id)}, "reviewed": {"yes"}}

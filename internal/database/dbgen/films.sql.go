@@ -270,6 +270,17 @@ func (q *Queries) ListFilmsByRating(ctx context.Context, arg ListFilmsByRatingPa
 	return items, nil
 }
 
+const lockForUpdate = `-- name: LockForUpdate :one
+SELECT id FROM films WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockForUpdate(ctx context.Context, id int32) (int32, error) {
+	row := q.db.QueryRow(ctx, lockForUpdate, id)
+	var id_2 int32
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const searchFilmsByTitle = `-- name: SearchFilmsByTitle :many
 SELECT films.id, films.title, films.release_year, films.image_path, films.rating, films.imdb_id,
     directors.id AS director_id, directors.name AS director_name
@@ -308,6 +319,55 @@ func (q *Queries) SearchFilmsByTitle(ctx context.Context, search string) ([]Sear
 			&i.DirectorID,
 			&i.DirectorName,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const selectRandomContemporaryFilms = `-- name: SelectRandomContemporaryFilms :many
+WITH source AS (
+    SELECT src.id, src.title, src.release_year, src.imdb_id FROM films src WHERE src.id = $2
+)
+SELECT id, title, release_year
+FROM (
+    SELECT f.id, f.title, f.release_year
+    FROM films f, source s
+    WHERE f.id <> s.id
+      AND lower(f.title) <> lower(s.title)
+      AND (f.imdb_id IS NULL OR f.imdb_id IS DISTINCT FROM s.imdb_id)
+    ORDER BY ABS(f.release_year - s.release_year), random()
+    LIMIT $1::int * 3
+) nearest
+ORDER BY random()
+LIMIT $1::int
+`
+
+type SelectRandomContemporaryFilmsParams struct {
+	Results int32
+	FilmID  int32
+}
+
+type SelectRandomContemporaryFilmsRow struct {
+	ID          int32
+	Title       string
+	ReleaseYear int16
+}
+
+func (q *Queries) SelectRandomContemporaryFilms(ctx context.Context, arg SelectRandomContemporaryFilmsParams) ([]SelectRandomContemporaryFilmsRow, error) {
+	rows, err := q.db.Query(ctx, selectRandomContemporaryFilms, arg.Results, arg.FilmID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SelectRandomContemporaryFilmsRow
+	for rows.Next() {
+		var i SelectRandomContemporaryFilmsRow
+		if err := rows.Scan(&i.ID, &i.Title, &i.ReleaseYear); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -58,7 +58,7 @@ func TestTakeScoresAndDisabledChoices(t *testing.T) {
 	if err := applyTake(&p, g, 1, 2, 1); err == nil {
 		t.Fatal("stale take accepted")
 	}
-	v := dailyView(g, p, false)
+	v := roundView(g, p, false, "https://example.com")
 	if v.Take != 2 || !v.Options[0].Wrong || v.ImageURL != "https://image.tmdb.org/t/p/w780/frameb.jpg" {
 		t.Fatal("wrong answer did not reveal next frame and disable choice")
 	}
@@ -95,11 +95,11 @@ func TestResumeAndNoAnswerLeak(t *testing.T) {
 	data, _ := json.Marshal(p.Progress)
 	var resumed Play
 	_ = json.Unmarshal(data, &resumed.Progress)
-	if dailyView(g, resumed, false).Take != 2 {
+	if roundView(g, resumed, false, "https://example.com").Take != 2 {
 		t.Fatal("take not resumed")
 	}
 	var b bytes.Buffer
-	if err := view.FreezeFrameDaily.ExecuteTemplate(&b, "base", dailyView(g, Play{}, false)); err != nil {
+	if err := view.FreezeFrameDaily.ExecuteTemplate(&b, "base", roundView(g, Play{}, false, "https://example.com")); err != nil {
 		t.Fatal(err)
 	}
 	html := b.String()
@@ -109,7 +109,7 @@ func TestResumeAndNoAnswerLeak(t *testing.T) {
 	if strings.Count(html, `name="alternative_id"`) != 5 {
 		t.Fatal("must show five options")
 	}
-	for _, v := range []DailyView{dailyView(g, p, false), dailyView(g, Play{Finished: true, Score: 1000, Progress: PlayProgress{Outcomes: []Outcome{{Reel: 1, Film: "Secret film", Correct: true, Takes: 1, Points: 200}}}}, true), {Error: "Unavailable"}} {
+	for _, v := range []RoundView{roundView(g, p, false, "https://example.com"), roundView(g, Play{Finished: true, Score: 1000, Progress: PlayProgress{Outcomes: []Outcome{{Reel: 1, Film: "Secret film", Correct: true, Takes: 1, Points: 200}}}}, true, "https://example.com"), {Error: "Unavailable"}} {
 		b.Reset()
 		if err := view.FreezeFrameDaily.ExecuteTemplate(&b, "base", v); err != nil {
 			t.Fatal(err)
@@ -121,7 +121,7 @@ func TestDayAndSharing(t *testing.T) {
 	if gameDay(at).Format("2006-01-02") != "2026-10-14" {
 		t.Fatal("UTC boundary incorrect")
 	}
-	v := DailyView{Date: "2026-10-13", Score: 150, Outcomes: []Outcome{{Reel: 1, Film: "Never share this answer", Correct: true, Takes: 2, Points: 150}}}
+	v := RoundView{Date: "2026-10-13", Score: 150, Outcomes: []Outcome{{Reel: 1, Film: "Never share this answer", Correct: true, Takes: 2, Points: 150}}}
 	u, _ := url.Parse(shareMessage(v, "https://example.com"))
 	message := u.Query().Get("text")
 	if !strings.Contains(message, "Freeze Frame") || strings.Contains(message, "Never share") || !strings.Contains(message, "date=2026-10-13") || !strings.Contains(message, "150/1000") {

@@ -109,11 +109,10 @@ func initRouter(
 	authHandler := auth.NewHandler(logger, authService, idp, oidcFlowCodec, hcfg)
 
 	freezeFrameRepo := freezeframe.NewRepository(pool)
-	freezeframeService := freezeframe.NewService(logger, freezeFrameRepo, txm)
-	freezeFrameHandler := freezeframe.NewHandler(logger, freezeframeService)
-	freezeFrameHandler.ConfigureDaily(tmdbClient, cfg.AppBaseURL)
+	freezeframeService := freezeframe.NewService(logger, freezeFrameRepo, txm, tmdbClient, filmService)
+	freezeFrameHandler := freezeframe.NewHandler(logger, freezeframeService, cfg.AppBaseURL)
 
-	historyHandler := history.NewHandler(logger, listVoteUC, freezeFrameHandler)
+	historyHandler := history.NewHandler(logger, listVoteUC, freezeframeService)
 
 	adminRepo := admin.NewRepository(pool)
 	adminService := admin.NewService(adminRepo, idp, zClient, tmdbClient, filmService)

@@ -10,17 +10,18 @@ import (
 	"filmmash/internal/vote"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 type Handler struct {
 	logger *slog.Logger
 	votes  *vote.ListVotesUC
-	games  *freezeframe.Handler
+	games  *freezeframe.Service
 }
 
-func NewHandler(logger *slog.Logger, votes *vote.ListVotesUC, games *freezeframe.Handler) *Handler {
+func NewHandler(logger *slog.Logger, votes *vote.ListVotesUC, games *freezeframe.Service) *Handler {
 	return &Handler{logger: logger, votes: votes, games: games}
 }
 
@@ -31,7 +32,8 @@ func (h *Handler) HistoryHandler(w http.ResponseWriter, r *http.Request) {
 
 	session, ok := auth.SessionFromContext(ctx)
 	if !ok {
-		http.Redirect(w, r, "/auth/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
+		log.ErrorContext(ctx, "no session on a route that requires an account")
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
 
@@ -42,7 +44,11 @@ func (h *Handler) HistoryHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	days, streak, err := h.games.GetUserHistory(w, r, session.UserID)
+	var deviceToken *uuid.UUID
+	if token, ok := freezeframe.GetDeviceToken(r); ok {
+		deviceToken = &token
+	}
+	days, streak, err := h.games.GetUserHistory(ctx, session.UserID, deviceToken)
 	if err != nil {
 		log.ErrorContext(ctx, "loading freeze frame history", slog.String("error", err.Error()))
 		http.Error(w, "Could not load history", http.StatusInternalServerError)

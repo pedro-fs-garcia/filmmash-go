@@ -249,3 +249,31 @@ func (r *repository) IdsInCatalogue(ctx context.Context, ids []int32) ([]int32, 
 	}
 	return idList, nil
 }
+
+func (r *repository) SelectRandomContemporaryFilms(ctx context.Context, limit, filmID int32) ([]FilmView, error) {
+	rows, err := r.queries(ctx).SelectRandomContemporaryFilms(ctx, dbgen.SelectRandomContemporaryFilmsParams{
+		Results: limit, FilmID: filmID,
+	})
+	if err != nil {
+		return nil, database.ParseDBError(
+			fmt.Sprintf("selecting %d random contemporary films for film (id: %d)", limit, filmID),
+			err,
+		)
+	}
+	films := make([]FilmView, len(rows))
+	for i, row := range rows {
+		films[i] = FilmView{
+			Id:    row.ID,
+			Title: row.Title,
+			Year:  row.ReleaseYear,
+		}
+	}
+	return films, nil
+}
+
+func (r *repository) LockForUpdate(ctx context.Context, id int32) error {
+	if _, err := r.queries(ctx).LockForUpdate(ctx, id); err != nil {
+		return parseDBError(fmt.Sprintf("locking film for update (id: %d)", id), err)
+	}
+	return nil
+}

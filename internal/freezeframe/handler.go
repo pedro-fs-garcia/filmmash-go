@@ -7,30 +7,19 @@ import (
 	"errors"
 	"filmmash/internal/database"
 	"filmmash/internal/middleware"
-	"filmmash/internal/tmdb"
 	"log/slog"
-	"math/rand/v2"
 	"net/http"
 )
 
 type Handler struct {
-	logger     *slog.Logger
-	service    *Service
-	tmdbClient *tmdb.Client
-	baseURL    string
+	logger  *slog.Logger
+	service *Service
+	baseURL string
 }
 
-func (h *Handler) ConfigureDaily(client *tmdb.Client, baseURL string) {
-	h.tmdbClient = client
-	h.baseURL = baseURL
+func NewHandler(logger *slog.Logger, service *Service, baseURL string) *Handler {
+	return &Handler{logger: logger, service: service, baseURL: baseURL}
 }
-
-func NewHandler(logger *slog.Logger, service *Service) *Handler {
-	return &Handler{logger: logger, service: service}
-}
-
-func (h *Handler) GetRound(w http.ResponseWriter, r *http.Request)     { h.DailyGame(w, r) }
-func (h *Handler) SubmitAnswer(w http.ResponseWriter, r *http.Request) { h.DailyAnswer(w, r) }
 
 func (h *Handler) CreateGame(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -42,58 +31,37 @@ func (h *Handler) CreateGame(w http.ResponseWriter, r *http.Request) {
 
 	var game Game
 	if err := json.NewDecoder(r.Body).Decode(&game); err != nil {
-		log.ErrorContext(ctx, "could not parse request body into a game", slog.String("error", err.Error()))
+		log.WarnContext(ctx, "could not parse request body into a game", slog.String("error", err.Error()))
 		http.Error(w, "request body must be a valid game", http.StatusBadRequest)
 		return
 	}
 
-	if err := game.Validate(); err != nil {
-		log.ErrorContext(ctx, "submitted invalid game", slog.String("error", err.Error()))
-		http.Error(w, "request body must be a valid game: "+err.Error(), http.StatusBadRequest)
-		return
-	}
-
-	// API scheduling follows the same curation gate as the admin UI.
-	for _, reel := range game.Reels {
-		for _, rf := range reel.ReelFrames {
-			var approved bool
-			err := h.service.repo.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM frames WHERE film_id=$1 AND image_path=$2 AND approved AND curated_order=$3)`, reel.Film.Id, rf.Frame.ImagePath, rf.Seq).Scan(&approved)
-			if err != nil {
-				http.Error(w, "could not check curated frames", 500)
-				return
-			}
-			if !approved {
-				http.Error(w, "each reel requires four approved frames in curated order", 400)
-				return
-			}
-		}
-	}
-	for i := range game.Reels {
-		options := game.Reels[i].Alternatives
-		rand.Shuffle(len(options), func(a, b int) { options[a], options[b] = options[b], options[a] })
-		for j := range options {
-			options[j].Seq = int16(j + 1)
-		}
-	}
-	if err := h.service.SeedGame(ctx, &game); err != nil {
-		if errors.Is(err, database.ErrDuplicateEntry) {
+	if err := h.service.CreateGame(ctx, &game); err != nil {
+		var invalid *ValidationError
+		switch {
+		case errors.As(err, &invalid):
+			log.WarnContext(ctx, "invalid game", slog.String("error", err.Error()))
+			http.Error(w, "request body must be a valid game: "+err.Error(), http.StatusBadRequest)
+		case errors.Is(err, ErrFramesNotCurated):
+			log.WarnContext(ctx, "frames not curated", slog.String("error", err.Error()))
+			http.Error(w, "each reel requires four approved frames in curated order", http.StatusBadRequest)
+		case errors.Is(err, database.ErrDuplicateEntry):
+			log.WarnContext(ctx, "day already has a game", slog.String("error", err.Error()))
 			http.Error(w, "game already exists", http.StatusConflict)
-		} else if errors.Is(err, database.ErrInvalidInput) {
+		case errors.Is(err, database.ErrInvalidInput), errors.Is(err, database.ErrMissingData):
+			log.WarnContext(ctx, "invalid game data", slog.String("error", err.Error()))
 			http.Error(w, "invalid input value", http.StatusBadRequest)
-		} else if errors.Is(err, database.ErrMissingData) {
-			http.Error(w, "missing data", http.StatusBadRequest)
-		} else {
+		default:
+			log.ErrorContext(ctx, "creating game", slog.String("error", err.Error()))
 			http.Error(w, "internal server error", http.StatusInternalServerError)
 		}
-		log.ErrorContext(ctx, "failed to seed game", slog.String("error", err.Error()))
 		return
 	}
 
 	w.Header().Set("content-type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	if err := json.NewEncoder(w).Encode(game); err != nil {
-		http.Error(w, "Failed to encode response", http.StatusInternalServerError)
-		return
+		log.ErrorContext(ctx, "encoding created game", slog.String("error", err.Error()))
 	}
 }
 
@@ -107,11 +75,12 @@ func (h *Handler) GetTodaysGame(w http.ResponseWriter, r *http.Request) {
 
 	game, err := h.service.GetTodaysGame(ctx)
 	if err != nil {
-		log.ErrorContext(ctx, "failed to get expected round from today's game", slog.String("error", err.Error()))
-		if errors.Is(err, ErrNoGameForDate) {
+		if errors.Is(err, ErrNoGameForDate) || errors.Is(err, ErrGameNotReady) {
+			log.WarnContext(ctx, "no game available today", slog.String("error", err.Error()))
 			http.Error(w, "no games available today", http.StatusNotFound)
 			return
 		}
+		log.ErrorContext(ctx, "loading today's game", slog.String("error", err.Error()))
 		http.Error(w, "internal server error", http.StatusInternalServerError)
 		return
 	}
@@ -119,7 +88,6 @@ func (h *Handler) GetTodaysGame(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("content-type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	if err := json.NewEncoder(w).Encode(game); err != nil {
-		http.Error(w, "Failed to encode response", http.StatusInternalServerError)
-		return
+		log.ErrorContext(ctx, "encoding today's game", slog.String("error", err.Error()))
 	}
 }

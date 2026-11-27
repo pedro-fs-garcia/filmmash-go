@@ -48,7 +48,7 @@ func TestSeedGame(t *testing.T) {
 
 	txm := database.NewTxManager(testPool)
 	repo := freezeframe.NewRepository(testPool)
-	service := freezeframe.NewService(logger, repo, txm)
+	service := freezeframe.NewService(logger, repo, txm, nil, nil)
 
 	t.Run("SeedGame", func(t *testing.T) {
 		err := service.SeedGame(ctx, &g)

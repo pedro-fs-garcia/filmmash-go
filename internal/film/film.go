@@ -25,6 +25,12 @@ type Film struct {
 	Duelcount   int32    `json:"duel_count"`
 }
 
+type FilmView struct {
+	Id    int32  `json:"id"`
+	Title string `json:"title"`
+	Year  int16  `json:"year"`
+}
+
 type FilmRating struct {
 	Id        int
 	Rating    float64

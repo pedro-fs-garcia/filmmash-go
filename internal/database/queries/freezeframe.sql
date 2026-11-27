@@ -24,11 +24,6 @@ INSERT INTO reel_alternatives (reel_id, film_id, seq)
 VALUES (sqlc.arg(reel_id), sqlc.arg(film_id), sqlc.arg(seq))
 RETURNING id;
 
--- name: InsertAnswer :one
-INSERT INTO answers(reel_id, reel_alternative_id, user_id, frames_revealed)
-VALUES (sqlc.arg(reel_id), sqlc.arg(reel_alternative_id), sqlc.arg(user_id), sqlc.arg(frames_revealed))
-RETURNING id;
-
 -- name: GetGame :one
 SELECT id, valid_at FROM games WHERE id = sqlc.arg(game_id);
 
@@ -57,3 +52,121 @@ JOIN frames f ON f.id = rf.frame_id
 JOIN reels r ON r.id = rf.reel_id
 WHERE r.game_id = sqlc.arg(game_id)
 ORDER BY rf.reel_id, rf.seq;
+
+-- name: GetFramesForGame :many
+SELECT DISTINCT ON (curated_order) id, image_path, curated_order
+FROM frames
+WHERE film_id = $1 AND approved
+ORDER BY curated_order, random();
+
+-- name: ResetFilmFrames :exec
+UPDATE frames SET approved = false, curated_order = NULL WHERE film_id = sqlc.arg(film_id);
+
+-- name: ApproveFrames :execrows
+UPDATE frames f SET approved = true, curated_order = o.curated_order
+FROM (
+    SELECT unnest(sqlc.arg(frame_ids)::int[]) AS frame_id,
+           unnest(sqlc.arg(curated_orders)::smallint[]) AS curated_order
+) o
+WHERE f.id = o.frame_id
+  AND f.film_id = sqlc.arg(film_id);
+
+-- name: InsertFilmFrames :exec
+INSERT INTO frames (film_id, image_path)
+SELECT sqlc.arg(film_id)::int, unnest(sqlc.arg(image_paths)::text[])
+ON CONFLICT (image_path) DO NOTHING;
+
+-- name: ListFilmsWithApprovedFrameCount :many
+SELECT f.id, f.title, f.release_year,
+       COUNT(fr.id) FILTER (WHERE fr.approved)::int AS approved_frames,
+       COUNT(DISTINCT fr.curated_order) FILTER (WHERE fr.approved)::int AS approved_ranks
+FROM films f
+LEFT JOIN frames fr ON fr.film_id = f.id
+GROUP BY f.id
+ORDER BY f.title;
+
+-- name: ListFilmFrames :many
+SELECT id, image_path, COALESCE(curated_order, 0)::smallint AS curated_order, approved
+FROM frames
+WHERE film_id = sqlc.arg(film_id)
+ORDER BY approved DESC, curated_order NULLS LAST, id;
+
+-- name: CountCoveredDays :one
+SELECT COUNT(DISTINCT g.valid_at)::int
+FROM games g
+WHERE g.active
+  AND g.valid_at >= sqlc.arg(from_day)
+  AND (SELECT COUNT(*) FROM reels r WHERE r.game_id = g.id) = sqlc.arg(reels_per_game)::int;
+
+-- name: AdoptGuestPlays :exec
+INSERT INTO freeze_frame_plays (game_id, player_key, user_id, progress, score, finished, started_at, finished_at)
+SELECT src.game_id, sqlc.arg(user_key)::text, sqlc.arg(user_id)::uuid, src.progress, src.score, src.finished, src.started_at, src.finished_at
+FROM freeze_frame_plays src
+WHERE src.player_key = sqlc.arg(guest_key)
+ON CONFLICT (game_id, player_key) DO UPDATE SET
+    progress = EXCLUDED.progress,
+    score = EXCLUDED.score,
+    finished = EXCLUDED.finished,
+    started_at = EXCLUDED.started_at,
+    finished_at = EXCLUDED.finished_at
+WHERE NOT freeze_frame_plays.finished AND (
+    EXCLUDED.finished OR
+    COALESCE(jsonb_array_length(EXCLUDED.progress -> 'outcomes'), 0) * 10 + COALESCE(jsonb_array_length(EXCLUDED.progress -> 'guesses'), 0) >
+    COALESCE(jsonb_array_length(freeze_frame_plays.progress -> 'outcomes'), 0) * 10 + COALESCE(jsonb_array_length(freeze_frame_plays.progress -> 'guesses'), 0)
+);
+
+-- name: EnsurePlay :exec
+INSERT INTO freeze_frame_plays (game_id, player_key, user_id)
+VALUES (sqlc.arg(game_id), sqlc.arg(player_key), sqlc.narg(user_id))
+ON CONFLICT (game_id, player_key) DO NOTHING;
+
+-- name: GetPlayForUpdate :one
+SELECT id, progress, score, finished
+FROM freeze_frame_plays
+WHERE game_id = sqlc.arg(game_id) AND player_key = sqlc.arg(player_key)
+FOR UPDATE;
+
+-- name: UpdatePlay :exec
+UPDATE freeze_frame_plays
+SET progress = sqlc.arg(progress),
+    score = sqlc.arg(score),
+    finished = sqlc.arg(finished)::bool,
+    finished_at = CASE WHEN sqlc.arg(finished)::bool THEN COALESCE(finished_at, NOW()) ELSE NULL END
+WHERE id = sqlc.arg(id);
+
+-- name: LockGameDay :exec
+SELECT pg_advisory_xact_lock(sqlc.arg(day_key)::bigint);
+
+-- name: CountCuratedFrames :one
+SELECT COUNT(*)::int
+FROM frames f
+JOIN (
+    SELECT unnest(sqlc.arg(film_ids)::int[]) AS film_id,
+           unnest(sqlc.arg(image_paths)::text[]) AS image_path,
+           unnest(sqlc.arg(ranks)::smallint[]) AS rank
+) c ON c.film_id = f.film_id AND c.image_path = f.image_path AND c.rank = f.curated_order
+WHERE f.approved;
+
+-- name: ListUserHistory :many
+SELECT g.valid_at,
+       COALESCE(p.score, 0)::int AS score,
+       COALESCE(p.finished, false)::bool AS finished,
+       (p.id IS NOT NULL)::bool AS started,
+       COALESCE(p.progress, '{}'::jsonb)::jsonb AS progress,
+       p.finished_at
+FROM games g
+LEFT JOIN freeze_frame_plays p ON p.game_id = g.id AND p.user_id = sqlc.arg(user_id)::uuid
+WHERE g.active AND g.valid_at <= sqlc.arg(until_day)
+ORDER BY g.valid_at DESC;
+
+-- name: ListLeaderboard :many
+SELECT p.user_id::text AS user_id, SUM(p.score)::int AS score, COUNT(*)::int AS games
+FROM freeze_frame_plays p
+JOIN games g ON g.id = p.game_id
+WHERE g.active
+  AND p.user_id IS NOT NULL
+  AND p.finished
+  AND (sqlc.arg(overall)::bool OR g.valid_at = sqlc.arg(day))
+GROUP BY p.user_id
+ORDER BY SUM(p.score) DESC, MIN(p.finished_at), p.user_id
+LIMIT 100;

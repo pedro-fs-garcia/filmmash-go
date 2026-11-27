@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"errors"
+	"filmmash/internal/database"
 	"filmmash/internal/middleware"
 	"fmt"
 	"log/slog"
@@ -110,6 +112,13 @@ func (h *Handler) LogoutHandler(w http.ResponseWriter, r *http.Request) {
 	tokenHash := Sha256Hash(token)
 
 	idToken, err := h.service.EndSession(ctx, tokenHash)
+	if errors.Is(err, database.ErrNotFound) {
+		log.InfoContext(ctx, "Session already ended", slog.String("error", err.Error()))
+		DropSessionCookie(w)
+		DropUserNameCookie(w)
+		http.Redirect(w, r, h.cfg.postLogoutPath, http.StatusFound)
+		return
+	}
 	if err != nil {
 		log.ErrorContext(ctx, "Failed to end session", slog.String("error", err.Error()))
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)

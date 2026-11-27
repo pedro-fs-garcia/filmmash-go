@@ -18,8 +18,8 @@ func (f *Frame) Validate() error {
 
 func (a *Alternative) Validate() error {
 	var errs []error
-	if a.Seq < 1 || a.Seq > 5 {
-		errs = append(errs, &Violation{"seq", ErrOutOfRange, fmt.Sprintf("must be between 1 and 5, got %d", a.Seq)})
+	if a.Seq < 1 || a.Seq > OptionsPerReel {
+		errs = append(errs, &Violation{"seq", ErrOutOfRange, fmt.Sprintf("must be between 1 and %d, got %d", OptionsPerReel, a.Seq)})
 	}
 	if a.Film.Id == 0 {
 		errs = append(errs, &Violation{"film.id", ErrRequired, "film.id must be set"})
@@ -32,14 +32,14 @@ func (a *Alternative) Validate() error {
 
 func (rf *ReelFrame) Validate() error {
 	var errs []error
-	if rf.Seq > 4 || rf.Seq < 1 {
-		errs = append(errs, &Violation{"seq", ErrOutOfRange, fmt.Sprintf("must be between 1 and 4, got %d", rf.Seq)})
+	if rf.Seq > FramesPerReel || rf.Seq < 1 {
+		errs = append(errs, &Violation{"seq", ErrOutOfRange, fmt.Sprintf("must be between 1 and %d, got %d", FramesPerReel, rf.Seq)})
 	}
-	if rf.Difficulty > 10 || rf.Difficulty < 1 {
+	if rf.Difficulty > MaxDifficulty || rf.Difficulty < 1 {
 		errs = append(errs, &Violation{
 			"difficulty",
 			ErrOutOfRange,
-			fmt.Sprintf("must be between 1 and 10, got %d", rf.Difficulty),
+			fmt.Sprintf("must be between 1 and %d, got %d", MaxDifficulty, rf.Difficulty),
 		})
 	}
 	errs = append(errs, rf.Frame.Validate())
@@ -120,9 +120,9 @@ func (r *Reel) validateAlternatives() []error {
 
 func (r *Reel) Validate() error {
 	var errs []error
-	if r.Seq < 1 || r.Seq > 5 {
+	if r.Seq < 1 || r.Seq > ReelsPerGame {
 		errs = append(errs, &Violation{"seq", ErrOutOfRange,
-			fmt.Sprintf("must be between 1 and 5, got %d", r.Seq),
+			fmt.Sprintf("must be between 1 and %d, got %d", ReelsPerGame, r.Seq),
 		})
 	}
 	if r.Film.Id == 0 {
@@ -131,19 +131,19 @@ func (r *Reel) Validate() error {
 		})
 	}
 
-	if len(r.ReelFrames) != 4 {
+	if len(r.ReelFrames) != FramesPerReel {
 		errs = append(errs, &Violation{"reel_frames", ErrWrongCount,
-			fmt.Sprintf("must have exactly 4 frames, got %d", len(r.ReelFrames)),
+			fmt.Sprintf("must have exactly %d frames, got %d", FramesPerReel, len(r.ReelFrames)),
 		})
 	}
 	rfErrs := r.validateReelFrames()
 	errs = append(errs, rfErrs...)
 
-	if len(r.Alternatives) != 5 {
+	if len(r.Alternatives) != OptionsPerReel {
 		errs = append(errs, &Violation{
 			"alternatives",
 			ErrWrongCount,
-			fmt.Sprintf("must have exactly 5 alternatives, got %d", len(r.Alternatives)),
+			fmt.Sprintf("must have exactly %d alternatives, got %d", OptionsPerReel, len(r.Alternatives)),
 		})
 	}
 	altErrs := r.validateAlternatives()
@@ -154,9 +154,9 @@ func (r *Reel) Validate() error {
 func (g *Game) validateReels() []error {
 	var errs []error
 
-	if len(g.Reels) != 5 {
+	if len(g.Reels) != ReelsPerGame {
 		errs = append(errs, &Violation{"reels", ErrWrongCount,
-			fmt.Sprintf("must have exactly 5 reels, got %d", len(g.Reels)),
+			fmt.Sprintf("must have exactly %d reels, got %d", ReelsPerGame, len(g.Reels)),
 		})
 	}
 
@@ -202,32 +202,4 @@ func (g *Game) Validate() error {
 		return nil
 	}
 	return fmt.Errorf("invalid game: %w", ve)
-}
-
-func (s *Submission) Validate() error {
-	var errs []error
-	if s.AlternativeSeq <= 0 || s.AlternativeSeq > 5 {
-		errs = append(errs, &Violation{"alternative_seq", ErrOutOfRange,
-			fmt.Sprintf("must be between 1 and 5, got %d", s.AlternativeSeq),
-		})
-	}
-	if s.ReelSeq <= 0 || s.ReelSeq > 5 {
-		errs = append(errs, &Violation{"reel_seq", ErrOutOfRange,
-			fmt.Sprintf("must be between 1 and 5, got %d", s.ReelSeq),
-		})
-	}
-	if s.FramesRevealed <= 0 || s.FramesRevealed > 4 {
-		errs = append(errs, &Violation{"frames_revealed", ErrOutOfRange,
-			fmt.Sprintf("must be between 1 and 4, got %d", s.FramesRevealed),
-		})
-	}
-	if s.ReelID == 0 || s.AlternativeID == 0 {
-		errs = append(errs, &Violation{"reel_id, alternative_id", ErrRequired,
-			fmt.Sprintf("must be set, got %d, %d", s.ReelID, s.AlternativeID),
-		})
-	}
-	if len(errs) == 0 {
-		return nil
-	}
-	return group("", errs...)
 }

@@ -2,25 +2,40 @@ package freezeframe
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"filmmash/internal/database"
+	"filmmash/internal/film"
+	"filmmash/internal/tmdb"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
+	"regexp"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 type Service struct {
-	logger    *slog.Logger
-	repo      *repository
-	txManager *database.TxManager
-	gameCache *GameCache
+	logger      *slog.Logger
+	repo        *repository
+	filmService *film.Service
+	txManager   *database.TxManager
+	gameCache   *GameCache
+	tmdbClient  *tmdb.Client
 }
 
-func NewService(logger *slog.Logger, repo *repository, txManager *database.TxManager) *Service {
+var tmdbImagePath = regexp.MustCompile(`^/[A-Za-z0-9]+\.(jpg|png|webp)$`)
+
+func NewService(logger *slog.Logger, repo *repository, txManager *database.TxManager, tmdbClient *tmdb.Client, filmService *film.Service) *Service {
 	return &Service{
-		logger:    logger,
-		repo:      repo,
-		txManager: txManager,
-		gameCache: &GameCache{logger: logger},
+		logger:      logger,
+		repo:        repo,
+		filmService: filmService,
+		txManager:   txManager,
+		gameCache:   &GameCache{logger: logger},
+		tmdbClient:  tmdbClient,
 	}
 }
 
@@ -28,7 +43,32 @@ func (s *Service) SeedGame(ctx context.Context, g *Game) error {
 	if err := g.Validate(); err != nil {
 		return err
 	}
+	return s.insertGame(ctx, g)
+}
 
+// CreateGame stores a fully specified game whose frames must already be curated.
+func (s *Service) CreateGame(ctx context.Context, g *Game) error {
+	if err := g.Validate(); err != nil {
+		return err
+	}
+	curated, err := s.repo.CountCuratedFrames(ctx, *g)
+	if err != nil {
+		return err
+	}
+	if curated != ReelsPerGame*FramesPerReel {
+		return ErrFramesNotCurated
+	}
+	for i := range g.Reels {
+		options := g.Reels[i].Alternatives
+		rand.Shuffle(len(options), func(a, b int) { options[a], options[b] = options[b], options[a] })
+		for j := range options {
+			options[j].Seq = int16(j + 1)
+		}
+	}
+	return s.insertGame(ctx, g)
+}
+
+func (s *Service) insertGame(ctx context.Context, g *Game) error {
 	var seedErr error
 	var gameId int32
 	var reelIds []int32
@@ -38,8 +78,7 @@ func (s *Service) SeedGame(ctx context.Context, g *Game) error {
 
 	seedErr = s.txManager.ExecTx(ctx, func(txCtx context.Context) error {
 		var err error
-		query := database.ExtractTx(txCtx, s.repo.pool)
-		if _, err = query.Exec(txCtx, `SELECT pg_advisory_xact_lock($1)`, gameDay(g.ValidAt).Unix()/86400); err != nil {
+		if err = s.repo.LockGameDay(txCtx, g.ValidAt); err != nil {
 			return err
 		}
 		ids, err := s.repo.GetGameIDsByDate(txCtx, g.ValidAt)
@@ -113,80 +152,312 @@ func (s *Service) SeedGame(ctx context.Context, g *Game) error {
 	return nil
 }
 
-func (s *Service) GetGame(ctx context.Context, gameID int32) (Game, error) {
-	if cached := s.gameCache.Read(); cached != nil && cached.ID == gameID {
+func (s *Service) GetTodaysGame(ctx context.Context) (Game, error) {
+	today := gameDay(time.Now())
+	if cached := s.gameCache.Read(); cached != nil && gameDay(cached.ValidAt).Equal(today) {
 		return *cached, nil
 	}
-	return s.repo.GetGame(ctx, gameID)
-}
-
-func (s *Service) GetTodaysGame(ctx context.Context) (Game, error) {
-	cachedGame := s.gameCache.Read()
-
-	now := time.Now().UTC()
-	year, month, day := now.Date()
-	if cachedGame != nil {
-		cachedYear, cachedMonth, cachedDay := cachedGame.ValidAt.Date()
-		if cachedYear == year && cachedMonth == month && cachedDay == day {
-			return *cachedGame, nil
-		}
-	}
-
-	gameIDs, err := s.repo.GetGameIDsByDate(ctx, now)
+	g, err := s.gameForDay(ctx, today)
 	if err != nil {
 		return Game{}, err
 	}
-	if len(gameIDs) == 0 {
+	s.gameCache.Set(&g)
+	return g, nil
+}
+
+func (s *Service) gameForDay(ctx context.Context, day time.Time) (Game, error) {
+	ids, err := s.repo.GetGameIDsByDate(ctx, day)
+	if err != nil {
+		return Game{}, err
+	}
+	if len(ids) == 0 {
 		return Game{}, ErrNoGameForDate
 	}
-
-	game, err := s.GetGame(ctx, gameIDs[0])
+	g, err := s.repo.GetGame(ctx, ids[0])
 	if err != nil {
 		return Game{}, err
 	}
-
-	s.gameCache.Set(&game)
-	return game, nil
+	if err = g.Validate(); err != nil {
+		return Game{}, fmt.Errorf("%w: %w", ErrGameNotReady, err)
+	}
+	return g, nil
 }
 
-func (s *Service) GetRound(ctx context.Context, seq int16) (Round, error) {
-	g, err := s.GetTodaysGame(ctx)
+func (s *Service) GetFramesForGame(ctx context.Context, filmID int32) ([]Frame, error) {
+	return s.repo.GetFramesForGame(ctx, filmID)
+}
+
+func (s *Service) ScheduleGame(ctx context.Context, date time.Time, filmIDs []int32) (Game, error) {
+	if date.Before(gameDay(time.Now())) {
+		return Game{}, fmt.Errorf("%w: %s", ErrPastDate, date.Format(time.DateOnly))
+	}
+	g := Game{ValidAt: date}
+	seen := map[int32]bool{}
+	for i, id := range filmIDs {
+		if id <= 0 {
+			return Game{}, fmt.Errorf("%w: %d", ErrInvalidFilmID, id)
+		}
+		if seen[id] {
+			return Game{}, fmt.Errorf("%w: %d", ErrRepeatedFilm, id)
+		}
+		seen[id] = true
+
+		answer, err := s.filmService.GetFilm(ctx, int(id))
+		if err != nil {
+			if errors.Is(err, film.ErrNotFound) {
+				return Game{}, fmt.Errorf("%w: %d", ErrUnknownFilm, id)
+			}
+			return Game{}, fmt.Errorf("getting film %d: %w", id, err)
+		}
+		reel := Reel{Seq: int16(i + 1), Film: answer}
+
+		frames, err := s.GetFramesForGame(ctx, id)
+		if err != nil {
+			return Game{}, fmt.Errorf("getting frames for film %d: %w", id, err)
+		}
+		for _, f := range frames {
+			reel.ReelFrames = append(reel.ReelFrames, ReelFrame{Seq: f.CuratedOrder, Difficulty: reelFrameDifficulty(f.CuratedOrder), Frame: f})
+		}
+
+		contemporaries, err := s.filmService.SelectRandomContemporaryFilms(ctx, OptionsPerReel-1, id)
+		if err != nil {
+			return Game{}, fmt.Errorf("selecting alternatives for film %d: %w", id, err)
+		}
+		options := []film.Film{answer}
+		for _, c := range contemporaries {
+			options = append(options, film.Film{Id: int(c.Id), Title: c.Title, Year: int(c.Year)})
+		}
+		rand.Shuffle(len(options), func(a, b int) { options[a], options[b] = options[b], options[a] })
+		for j, f := range options {
+			reel.Alternatives = append(reel.Alternatives, Alternative{Seq: int16(j + 1), Film: f})
+		}
+		g.Reels = append(g.Reels, reel)
+	}
+
+	if err := s.SeedGame(ctx, &g); err != nil {
+		return Game{}, err
+	}
+	return g, nil
+}
+
+func (s *Service) SaveCuration(ctx context.Context, filmID int32, reviewed bool, orders map[int32]int16) error {
+	if !reviewed {
+		return ErrFramesNotReviewed
+	}
+	for frameID, order := range orders {
+		if order < 1 || order > FramesPerReel {
+			return fmt.Errorf("%w: frame %d has %d", ErrInvalidDifficulty, frameID, order)
+		}
+	}
+	return s.txManager.ExecTx(ctx, func(txCtx context.Context) error {
+		if err := s.filmService.LockForUpdate(txCtx, filmID); err != nil {
+			if errors.Is(err, film.ErrNotFound) {
+				return fmt.Errorf("%w: %d", ErrUnknownFilm, filmID)
+			}
+			return err
+		}
+		if err := s.repo.ResetFilmFrames(txCtx, filmID); err != nil {
+			return err
+		}
+		approved, err := s.repo.ApproveFrames(txCtx, filmID, orders)
+		if err != nil {
+			return err
+		}
+		if approved != int64(len(orders)) {
+			return fmt.Errorf("%w: film %d", ErrFrameNotInFilm, filmID)
+		}
+		return nil
+	})
+}
+
+func (s *Service) ImportBackdrops(ctx context.Context, filmID int32) error {
+	if filmID <= 0 {
+		return fmt.Errorf("%w: %d", ErrInvalidFilmID, filmID)
+	}
+	existing, err := s.filmService.IdsInCatalogue(ctx, []int32{filmID})
 	if err != nil {
-		return Round{}, err
+		return fmt.Errorf("checking film %d: %w", filmID, err)
 	}
-
-	l := len(g.Reels)
-	if seq <= 0 || int(seq) > l {
-		return Round{}, fmt.Errorf("%w, seq must be between 1 and 5, got %d", ErrOutOfRange, seq)
+	if !existing[filmID] {
+		return fmt.Errorf("%w: %d", ErrUnknownFilm, filmID)
 	}
-
-	r := g.Reels[seq-1]
-	var nextReelID int32
-	if int(seq) < l {
-		nextReelID = g.Reels[seq].ID
+	backdrops, err := s.tmdbClient.GetBackdrops(filmID)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrTMDBUnavailable, err)
 	}
-
-	return Round{
-		GameID:       g.ID,
-		ValidAt:      g.ValidAt,
-		TotalReels:   l,
-		ReelID:       r.ID,
-		ReelSeq:      r.Seq,
-		NextReelID:   nextReelID,
-		ReelFrames:   r.ReelFrames,
-		Alternatives: r.Alternatives,
-	}, nil
+	var imagePaths []string
+	for _, b := range backdrops {
+		if tmdbImagePath.MatchString(b.FilePath) && b.Width >= MinBackdropWidth {
+			imagePaths = append(imagePaths, b.FilePath)
+		}
+	}
+	return s.repo.InsertFilmFrames(ctx, filmID, imagePaths)
 }
 
-func (s *Service) ProcessSubmission(submission Submission, state StateCookie, currentScore int16) (int16, error) {
-	reel := s.gameCache.Read().Reels[submission.ReelSeq-1]
-	if reel.ID != submission.ReelID {
-		return 0, ErrWrongReelForGame
-	}
+type Curation struct {
+	Films         []CuratedFilm
+	Frames        []CuratedFrame
+	SelectedTitle string
+	CoveredDays   int
+}
 
-	if reel.IsRightAlternative(submission.AlternativeSeq) {
-		currentScore += 200 - ((submission.FramesRevealed - 1) * 50)
+func (s *Service) GetCuration(ctx context.Context, filmID int32) (Curation, error) {
+	films, err := s.repo.ListFilmsWithApprovedFrameCount(ctx)
+	if err != nil {
+		return Curation{}, err
 	}
+	c := Curation{Films: films}
+	for i, f := range films {
+		c.Films[i].Schedulable = f.Ranks == FramesPerReel
+		if f.ID == filmID {
+			c.SelectedTitle = f.Title
+		}
+	}
+	if filmID > 0 {
+		if c.Frames, err = s.repo.ListFilmFrames(ctx, filmID); err != nil {
+			return Curation{}, err
+		}
+	}
+	if c.CoveredDays, err = s.repo.CountCoveredDays(ctx, gameDay(time.Now())); err != nil {
+		return Curation{}, err
+	}
+	return c, nil
+}
 
-	return currentScore, nil
+// GetGameForDay returns today's game when requested is zero.
+func (s *Service) GetGameForDay(ctx context.Context, requested time.Time, signedIn bool) (Game, error) {
+	today := gameDay(time.Now())
+	if requested.IsZero() || requested.Equal(today) {
+		return s.GetTodaysGame(ctx)
+	}
+	if requested.After(today) {
+		return Game{}, ErrGameNotAvailableYet
+	}
+	if !signedIn {
+		return Game{}, ErrArchiveRequiresAccount
+	}
+	return s.gameForDay(ctx, requested)
+}
+
+func (s *Service) ResolvePlayer(ctx context.Context, deviceToken uuid.UUID, userID *uuid.UUID) (string, error) {
+	digest := sha256.Sum256([]byte(deviceToken.String()))
+	guestKey := "guest:" + hex.EncodeToString(digest[:])
+	if userID == nil {
+		return guestKey, nil
+	}
+	userKey := "user:" + userID.String()
+	if err := s.repo.AdoptGuestPlays(ctx, userKey, *userID, guestKey); err != nil {
+		return "", err
+	}
+	return userKey, nil
+}
+
+func (s *Service) GetPlay(ctx context.Context, g Game, playerKey string, userID *uuid.UUID) (Play, error) {
+	return s.withPlay(ctx, g, playerKey, userID, nil)
+}
+
+func (s *Service) SubmitTake(ctx context.Context, g Game, playerKey string, userID *uuid.UUID, reelID, alternativeID int32, take int) (Play, error) {
+	return s.changePlay(ctx, g, playerKey, userID, func(p *Play) error {
+		return applyTake(p, g, reelID, alternativeID, take)
+	})
+}
+
+func (s *Service) AdvanceReel(ctx context.Context, g Game, playerKey string, userID *uuid.UUID) (Play, error) {
+	return s.changePlay(ctx, g, playerKey, userID, func(p *Play) error {
+		if p.Finished || !p.Progress.Pending {
+			return errStaleTake
+		}
+		p.Progress.Current++
+		p.Progress.Guesses = nil
+		p.Progress.Pending = false
+		return nil
+	})
+}
+
+// A stale change returns the play as it currently is.
+func (s *Service) changePlay(ctx context.Context, g Game, playerKey string, userID *uuid.UUID, change func(*Play) error) (Play, error) {
+	p, err := s.withPlay(ctx, g, playerKey, userID, change)
+	if errors.Is(err, errStaleTake) {
+		return s.withPlay(ctx, g, playerKey, userID, nil)
+	}
+	return p, err
+}
+
+func (s *Service) withPlay(ctx context.Context, g Game, playerKey string, userID *uuid.UUID, change func(*Play) error) (Play, error) {
+	var p Play
+	err := s.txManager.ExecTx(ctx, func(txCtx context.Context) error {
+		if err := s.repo.EnsurePlay(txCtx, g.ID, playerKey, userID); err != nil {
+			return err
+		}
+		var err error
+		if p, err = s.repo.GetPlayForUpdate(txCtx, g.ID, playerKey); err != nil {
+			return err
+		}
+		if change == nil {
+			return nil
+		}
+		if err = change(&p); err != nil {
+			return err
+		}
+		return s.repo.UpdatePlay(txCtx, p)
+	})
+	return p, err
+}
+
+// GetUserHistory returns the account's days (newest first) and current streak.
+// With a device token, the device's guest plays are adopted into the account first.
+func (s *Service) GetUserHistory(ctx context.Context, userID uuid.UUID, deviceToken *uuid.UUID) ([]ArchiveDay, int, error) {
+	if deviceToken != nil {
+		if _, err := s.ResolvePlayer(ctx, *deviceToken, &userID); err != nil {
+			return nil, 0, err
+		}
+	}
+	today := gameDay(time.Now())
+	entries, err := s.repo.ListUserHistory(ctx, userID, today)
+	if err != nil {
+		return nil, 0, err
+	}
+	days := make([]ArchiveDay, len(entries))
+	playedOnTheDay := map[string]bool{}
+	for i, e := range entries {
+		date := e.Day.Format(time.DateOnly)
+		days[i] = ArchiveDay{Date: date, Score: e.Score, Finished: e.Finished, Started: e.Started, Outcomes: e.Outcomes}
+		if e.Finished && e.FinishedAt != nil && gameDay(*e.FinishedAt).Equal(e.Day) {
+			playedOnTheDay[date] = true
+		}
+	}
+	streak := 0
+	day := today
+	if !playedOnTheDay[day.Format(time.DateOnly)] {
+		day = day.AddDate(0, 0, -1)
+	}
+	for playedOnTheDay[day.Format(time.DateOnly)] {
+		streak++
+		day = day.AddDate(0, 0, -1)
+	}
+	return days, streak, nil
+}
+
+type Leaderboard struct {
+	Day     time.Time
+	Leaders []Leader
+}
+
+func (s *Service) GetLeaderboard(ctx context.Context, overall bool) (Leaderboard, error) {
+	today := gameDay(time.Now())
+	entries, err := s.repo.ListLeaderboard(ctx, today, overall)
+	if err != nil {
+		return Leaderboard{}, err
+	}
+	board := Leaderboard{Day: today}
+	for i, e := range entries {
+		digest := sha256.Sum256([]byte(e.UserID))
+		board.Leaders = append(board.Leaders, Leader{
+			Rank:  i + 1,
+			Name:  fmt.Sprintf("Film fan %x", digest[:4]),
+			Score: e.Score,
+			Games: e.Games,
+		})
+	}
+	return board, nil
 }

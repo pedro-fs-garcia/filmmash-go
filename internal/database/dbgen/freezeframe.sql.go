@@ -7,10 +7,158 @@ package dbgen
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const adoptGuestPlays = `-- name: AdoptGuestPlays :exec
+INSERT INTO freeze_frame_plays (game_id, player_key, user_id, progress, score, finished, started_at, finished_at)
+SELECT src.game_id, $1::text, $2::uuid, src.progress, src.score, src.finished, src.started_at, src.finished_at
+FROM freeze_frame_plays src
+WHERE src.player_key = $3
+ON CONFLICT (game_id, player_key) DO UPDATE SET
+    progress = EXCLUDED.progress,
+    score = EXCLUDED.score,
+    finished = EXCLUDED.finished,
+    started_at = EXCLUDED.started_at,
+    finished_at = EXCLUDED.finished_at
+WHERE NOT freeze_frame_plays.finished AND (
+    EXCLUDED.finished OR
+    COALESCE(jsonb_array_length(EXCLUDED.progress -> 'outcomes'), 0) * 10 + COALESCE(jsonb_array_length(EXCLUDED.progress -> 'guesses'), 0) >
+    COALESCE(jsonb_array_length(freeze_frame_plays.progress -> 'outcomes'), 0) * 10 + COALESCE(jsonb_array_length(freeze_frame_plays.progress -> 'guesses'), 0)
+)
+`
+
+type AdoptGuestPlaysParams struct {
+	UserKey  string
+	UserID   uuid.UUID
+	GuestKey string
+}
+
+func (q *Queries) AdoptGuestPlays(ctx context.Context, arg AdoptGuestPlaysParams) error {
+	_, err := q.db.Exec(ctx, adoptGuestPlays, arg.UserKey, arg.UserID, arg.GuestKey)
+	return err
+}
+
+const approveFrames = `-- name: ApproveFrames :execrows
+UPDATE frames f SET approved = true, curated_order = o.curated_order
+FROM (
+    SELECT unnest($2::int[]) AS frame_id,
+           unnest($3::smallint[]) AS curated_order
+) o
+WHERE f.id = o.frame_id
+  AND f.film_id = $1
+`
+
+type ApproveFramesParams struct {
+	FilmID        int32
+	FrameIds      []int32
+	CuratedOrders []int16
+}
+
+func (q *Queries) ApproveFrames(ctx context.Context, arg ApproveFramesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, approveFrames, arg.FilmID, arg.FrameIds, arg.CuratedOrders)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const countCoveredDays = `-- name: CountCoveredDays :one
+SELECT COUNT(DISTINCT g.valid_at)::int
+FROM games g
+WHERE g.active
+  AND g.valid_at >= $1
+  AND (SELECT COUNT(*) FROM reels r WHERE r.game_id = g.id) = $2::int
+`
+
+type CountCoveredDaysParams struct {
+	FromDay      pgtype.Date
+	ReelsPerGame int32
+}
+
+func (q *Queries) CountCoveredDays(ctx context.Context, arg CountCoveredDaysParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countCoveredDays, arg.FromDay, arg.ReelsPerGame)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countCuratedFrames = `-- name: CountCuratedFrames :one
+SELECT COUNT(*)::int
+FROM frames f
+JOIN (
+    SELECT unnest($1::int[]) AS film_id,
+           unnest($2::text[]) AS image_path,
+           unnest($3::smallint[]) AS rank
+) c ON c.film_id = f.film_id AND c.image_path = f.image_path AND c.rank = f.curated_order
+WHERE f.approved
+`
+
+type CountCuratedFramesParams struct {
+	FilmIds    []int32
+	ImagePaths []string
+	Ranks      []int16
+}
+
+func (q *Queries) CountCuratedFrames(ctx context.Context, arg CountCuratedFramesParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countCuratedFrames, arg.FilmIds, arg.ImagePaths, arg.Ranks)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const ensurePlay = `-- name: EnsurePlay :exec
+INSERT INTO freeze_frame_plays (game_id, player_key, user_id)
+VALUES ($1, $2, $3)
+ON CONFLICT (game_id, player_key) DO NOTHING
+`
+
+type EnsurePlayParams struct {
+	GameID    int32
+	PlayerKey string
+	UserID    *uuid.UUID
+}
+
+func (q *Queries) EnsurePlay(ctx context.Context, arg EnsurePlayParams) error {
+	_, err := q.db.Exec(ctx, ensurePlay, arg.GameID, arg.PlayerKey, arg.UserID)
+	return err
+}
+
+const getFramesForGame = `-- name: GetFramesForGame :many
+SELECT DISTINCT ON (curated_order) id, image_path, curated_order
+FROM frames
+WHERE film_id = $1 AND approved
+ORDER BY curated_order, random()
+`
+
+type GetFramesForGameRow struct {
+	ID           int32
+	ImagePath    string
+	CuratedOrder *int16
+}
+
+func (q *Queries) GetFramesForGame(ctx context.Context, filmID int32) ([]GetFramesForGameRow, error) {
+	rows, err := q.db.Query(ctx, getFramesForGame, filmID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetFramesForGameRow
+	for rows.Next() {
+		var i GetFramesForGameRow
+		if err := rows.Scan(&i.ID, &i.ImagePath, &i.CuratedOrder); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const getGame = `-- name: GetGame :one
 SELECT id, valid_at FROM games WHERE id = $1
@@ -92,6 +240,37 @@ func (q *Queries) GetGamesIdByDate(ctx context.Context, validAt pgtype.Date) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const getPlayForUpdate = `-- name: GetPlayForUpdate :one
+SELECT id, progress, score, finished
+FROM freeze_frame_plays
+WHERE game_id = $1 AND player_key = $2
+FOR UPDATE
+`
+
+type GetPlayForUpdateParams struct {
+	GameID    int32
+	PlayerKey string
+}
+
+type GetPlayForUpdateRow struct {
+	ID       uuid.UUID
+	Progress []byte
+	Score    int32
+	Finished bool
+}
+
+func (q *Queries) GetPlayForUpdate(ctx context.Context, arg GetPlayForUpdateParams) (GetPlayForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, getPlayForUpdate, arg.GameID, arg.PlayerKey)
+	var i GetPlayForUpdateRow
+	err := row.Scan(
+		&i.ID,
+		&i.Progress,
+		&i.Score,
+		&i.Finished,
+	)
+	return i, err
 }
 
 const getReelAlternatives = `-- name: GetReelAlternatives :many
@@ -184,29 +363,20 @@ func (q *Queries) GetReelFrames(ctx context.Context, gameID int32) ([]GetReelFra
 	return items, nil
 }
 
-const insertAnswer = `-- name: InsertAnswer :one
-INSERT INTO answers(reel_id, reel_alternative_id, user_id, frames_revealed)
-VALUES ($1, $2, $3, $4)
-RETURNING id
+const insertFilmFrames = `-- name: InsertFilmFrames :exec
+INSERT INTO frames (film_id, image_path)
+SELECT $1::int, unnest($2::text[])
+ON CONFLICT (image_path) DO NOTHING
 `
 
-type InsertAnswerParams struct {
-	ReelID            int32
-	ReelAlternativeID int32
-	UserID            uuid.UUID
-	FramesRevealed    int16
+type InsertFilmFramesParams struct {
+	FilmID     int32
+	ImagePaths []string
 }
 
-func (q *Queries) InsertAnswer(ctx context.Context, arg InsertAnswerParams) (int32, error) {
-	row := q.db.QueryRow(ctx, insertAnswer,
-		arg.ReelID,
-		arg.ReelAlternativeID,
-		arg.UserID,
-		arg.FramesRevealed,
-	)
-	var id int32
-	err := row.Scan(&id)
-	return id, err
+func (q *Queries) InsertFilmFrames(ctx context.Context, arg InsertFilmFramesParams) error {
+	_, err := q.db.Exec(ctx, insertFilmFrames, arg.FilmID, arg.ImagePaths)
+	return err
 }
 
 const insertGame = `-- name: InsertGame :one
@@ -220,4 +390,229 @@ func (q *Queries) InsertGame(ctx context.Context, validAt pgtype.Date) (int32, e
 	var id int32
 	err := row.Scan(&id)
 	return id, err
+}
+
+const listFilmFrames = `-- name: ListFilmFrames :many
+SELECT id, image_path, COALESCE(curated_order, 0)::smallint AS curated_order, approved
+FROM frames
+WHERE film_id = $1
+ORDER BY approved DESC, curated_order NULLS LAST, id
+`
+
+type ListFilmFramesRow struct {
+	ID           int32
+	ImagePath    string
+	CuratedOrder int16
+	Approved     bool
+}
+
+func (q *Queries) ListFilmFrames(ctx context.Context, filmID int32) ([]ListFilmFramesRow, error) {
+	rows, err := q.db.Query(ctx, listFilmFrames, filmID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFilmFramesRow
+	for rows.Next() {
+		var i ListFilmFramesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ImagePath,
+			&i.CuratedOrder,
+			&i.Approved,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFilmsWithApprovedFrameCount = `-- name: ListFilmsWithApprovedFrameCount :many
+SELECT f.id, f.title, f.release_year,
+       COUNT(fr.id) FILTER (WHERE fr.approved)::int AS approved_frames,
+       COUNT(DISTINCT fr.curated_order) FILTER (WHERE fr.approved)::int AS approved_ranks
+FROM films f
+LEFT JOIN frames fr ON fr.film_id = f.id
+GROUP BY f.id
+ORDER BY f.title
+`
+
+type ListFilmsWithApprovedFrameCountRow struct {
+	ID             int32
+	Title          string
+	ReleaseYear    int16
+	ApprovedFrames int32
+	ApprovedRanks  int32
+}
+
+func (q *Queries) ListFilmsWithApprovedFrameCount(ctx context.Context) ([]ListFilmsWithApprovedFrameCountRow, error) {
+	rows, err := q.db.Query(ctx, listFilmsWithApprovedFrameCount)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFilmsWithApprovedFrameCountRow
+	for rows.Next() {
+		var i ListFilmsWithApprovedFrameCountRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.ReleaseYear,
+			&i.ApprovedFrames,
+			&i.ApprovedRanks,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLeaderboard = `-- name: ListLeaderboard :many
+SELECT p.user_id::text AS user_id, SUM(p.score)::int AS score, COUNT(*)::int AS games
+FROM freeze_frame_plays p
+JOIN games g ON g.id = p.game_id
+WHERE g.active
+  AND p.user_id IS NOT NULL
+  AND p.finished
+  AND ($1::bool OR g.valid_at = $2)
+GROUP BY p.user_id
+ORDER BY SUM(p.score) DESC, MIN(p.finished_at), p.user_id
+LIMIT 100
+`
+
+type ListLeaderboardParams struct {
+	Overall bool
+	Day     pgtype.Date
+}
+
+type ListLeaderboardRow struct {
+	UserID string
+	Score  int32
+	Games  int32
+}
+
+func (q *Queries) ListLeaderboard(ctx context.Context, arg ListLeaderboardParams) ([]ListLeaderboardRow, error) {
+	rows, err := q.db.Query(ctx, listLeaderboard, arg.Overall, arg.Day)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLeaderboardRow
+	for rows.Next() {
+		var i ListLeaderboardRow
+		if err := rows.Scan(&i.UserID, &i.Score, &i.Games); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserHistory = `-- name: ListUserHistory :many
+SELECT g.valid_at,
+       COALESCE(p.score, 0)::int AS score,
+       COALESCE(p.finished, false)::bool AS finished,
+       (p.id IS NOT NULL)::bool AS started,
+       COALESCE(p.progress, '{}'::jsonb)::jsonb AS progress,
+       p.finished_at
+FROM games g
+LEFT JOIN freeze_frame_plays p ON p.game_id = g.id AND p.user_id = $1::uuid
+WHERE g.active AND g.valid_at <= $2
+ORDER BY g.valid_at DESC
+`
+
+type ListUserHistoryParams struct {
+	UserID   uuid.UUID
+	UntilDay pgtype.Date
+}
+
+type ListUserHistoryRow struct {
+	ValidAt    pgtype.Date
+	Score      int32
+	Finished   bool
+	Started    bool
+	Progress   []byte
+	FinishedAt *time.Time
+}
+
+func (q *Queries) ListUserHistory(ctx context.Context, arg ListUserHistoryParams) ([]ListUserHistoryRow, error) {
+	rows, err := q.db.Query(ctx, listUserHistory, arg.UserID, arg.UntilDay)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUserHistoryRow
+	for rows.Next() {
+		var i ListUserHistoryRow
+		if err := rows.Scan(
+			&i.ValidAt,
+			&i.Score,
+			&i.Finished,
+			&i.Started,
+			&i.Progress,
+			&i.FinishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockGameDay = `-- name: LockGameDay :exec
+SELECT pg_advisory_xact_lock($1::bigint)
+`
+
+func (q *Queries) LockGameDay(ctx context.Context, dayKey int64) error {
+	_, err := q.db.Exec(ctx, lockGameDay, dayKey)
+	return err
+}
+
+const resetFilmFrames = `-- name: ResetFilmFrames :exec
+UPDATE frames SET approved = false, curated_order = NULL WHERE film_id = $1
+`
+
+func (q *Queries) ResetFilmFrames(ctx context.Context, filmID int32) error {
+	_, err := q.db.Exec(ctx, resetFilmFrames, filmID)
+	return err
+}
+
+const updatePlay = `-- name: UpdatePlay :exec
+UPDATE freeze_frame_plays
+SET progress = $1,
+    score = $2,
+    finished = $3::bool,
+    finished_at = CASE WHEN $3::bool THEN COALESCE(finished_at, NOW()) ELSE NULL END
+WHERE id = $4
+`
+
+type UpdatePlayParams struct {
+	Progress []byte
+	Score    int32
+	Finished bool
+	ID       uuid.UUID
+}
+
+func (q *Queries) UpdatePlay(ctx context.Context, arg UpdatePlayParams) error {
+	_, err := q.db.Exec(ctx, updatePlay,
+		arg.Progress,
+		arg.Score,
+		arg.Finished,
+		arg.ID,
+	)
+	return err
 }

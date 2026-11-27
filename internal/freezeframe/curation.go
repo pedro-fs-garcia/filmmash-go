@@ -2,22 +2,24 @@ package freezeframe
 
 import (
 	"bytes"
-	"filmmash/internal/film"
+	"errors"
+	"filmmash/internal/database"
+	"filmmash/internal/middleware"
 	"filmmash/internal/view"
 	"fmt"
-	"github.com/jackc/pgx/v5/pgtype"
-	"math/rand/v2"
+	"log/slog"
 	"net/http"
-	"regexp"
 	"strconv"
 	"time"
 )
 
 type CuratedFilm struct {
-	ID     int32
-	Title  string
-	Year   int
-	Frames int
+	ID          int32
+	Title       string
+	Year        int
+	Frames      int
+	Ranks       int
+	Schedulable bool
 }
 type CuratedFrame struct {
 	ID       int32
@@ -35,304 +37,249 @@ type CurationView struct {
 	Today         string
 }
 
-var tmdbImagePath = regexp.MustCompile(`^/[A-Za-z0-9]+\.(jpg|png|webp)$`)
+type CurationPageRequest struct {
+	FilmID  int32
+	Message string
+}
 
-func (h *Handler) AdminFrames(w http.ResponseWriter, r *http.Request) {
-	id, _ := strconv.ParseInt(r.FormValue("film_id"), 10, 32)
-	v := CurationView{SelectedID: int32(id), Today: gameDay(time.Now()).Format("2006-01-02"), Message: r.URL.Query().Get("message")}
-	rows, err := h.service.repo.pool.Query(r.Context(), `SELECT f.id,f.title,f.release_year,COUNT(fr.id) FILTER(WHERE fr.approved)::int FROM films f LEFT JOIN frames fr ON fr.film_id=f.id GROUP BY f.id ORDER BY f.title`)
-	if err != nil {
-		http.Error(w, "Could not load curation", 500)
-		return
-	}
-	for rows.Next() {
-		var f CuratedFilm
-		if err = rows.Scan(&f.ID, &f.Title, &f.Year, &f.Frames); err != nil {
-			rows.Close()
-			http.Error(w, "Could not load films", 500)
-			return
-		}
-		v.Films = append(v.Films, f)
-		if f.ID == int32(id) {
-			v.SelectedTitle = f.Title
-		}
-	}
-	err = rows.Err()
-	rows.Close()
-	if err != nil {
-		http.Error(w, "Could not load films", 500)
-		return
-	}
-	if id > 0 {
-		rows, err = h.service.repo.pool.Query(r.Context(), `SELECT id,image_path,COALESCE(curated_order,0),approved FROM frames WHERE film_id=$1 ORDER BY approved DESC,curated_order NULLS LAST,id`, int32(id))
+func GetCurationPageRequest(r *http.Request) (CurationPageRequest, error) {
+	query := r.URL.Query()
+	req := CurationPageRequest{Message: query.Get("message")}
+	if raw := query.Get("film_id"); raw != "" {
+		filmID, err := strconv.ParseInt(raw, 10, 32)
 		if err != nil {
-			http.Error(w, "Could not load frames", 500)
-			return
+			return CurationPageRequest{}, err
 		}
-		for rows.Next() {
-			var f CuratedFrame
-			if err = rows.Scan(&f.ID, &f.Path, &f.Order, &f.Approved); err != nil {
-				rows.Close()
-				http.Error(w, "Could not load frames", 500)
-				return
-			}
-			v.Frames = append(v.Frames, f)
-		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
-			http.Error(w, "Could not load frames", 500)
-			return
-		}
+		req.FilmID = int32(filmID)
 	}
-	err = h.service.repo.pool.QueryRow(r.Context(), `SELECT COUNT(DISTINCT valid_at)::int FROM games g WHERE active AND valid_at >= $1 AND (SELECT COUNT(*) FROM reels r WHERE r.game_id=g.id)=5`, gameDay(time.Now())).Scan(&v.CoveredDays)
+	return req, nil
+}
+
+func (h *Handler) CurationPage(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	reqID := middleware.GetRequestID(ctx)
+	log := h.logger.With(
+		slog.String("method", "CurationPage"),
+		slog.String("request_id", reqID),
+	)
+
+	body, err := GetCurationPageRequest(r)
 	if err != nil {
-		http.Error(w, "Could not load coverage", 500)
+		log.WarnContext(ctx, "invalid curation page request", slog.String("error", err.Error()))
+		http.Error(w, "Invalid film", http.StatusBadRequest)
 		return
+	}
+
+	curation, err := h.service.GetCuration(ctx, body.FilmID)
+	if err != nil {
+		log.ErrorContext(ctx, "loading curation", slog.String("error", err.Error()))
+		http.Error(w, "Could not load curation", http.StatusInternalServerError)
+		return
+	}
+
+	v := CurationView{
+		Films:         curation.Films,
+		Frames:        curation.Frames,
+		SelectedID:    body.FilmID,
+		SelectedTitle: curation.SelectedTitle,
+		CoveredDays:   curation.CoveredDays,
+		Message:       body.Message,
+		Today:         gameDay(time.Now()).Format("2006-01-02"),
 	}
 	var buf bytes.Buffer
 	if err = view.FreezeFrameAdmin.ExecuteTemplate(&buf, "base", v); err != nil {
-		h.logger.Error("render curation", "error", err)
-		http.Error(w, "Could not display curation", 500)
+		log.ErrorContext(ctx, "rendering curation page", slog.String("error", err.Error()))
+		http.Error(w, "Could not display curation", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = buf.WriteTo(w)
 }
-func (h *Handler) ImportFrames(w http.ResponseWriter, r *http.Request) {
-	id, _ := strconv.ParseInt(r.FormValue("film_id"), 10, 32)
-	if id <= 0 || h.tmdbClient == nil {
-		http.Error(w, "Choose a catalogue film", 400)
-		return
-	}
-	var exists bool
-	err := h.service.repo.pool.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM films WHERE id=$1)`, int32(id)).Scan(&exists)
-	if err != nil || !exists {
-		http.Error(w, "Choose a catalogue film", 400)
-		return
-	}
-	frames, err := h.tmdbClient.GetBackdrops(int32(id))
-	if err != nil {
-		http.Error(w, "TMDB could not provide frames. Please try again.", 502)
-		return
-	}
-	tx, err := h.service.repo.pool.Begin(r.Context())
-	if err != nil {
-		http.Error(w, "Could not import frames", 500)
-		return
-	}
-	defer tx.Rollback(r.Context())
-	for _, f := range frames {
-		if tmdbImagePath.MatchString(f.FilePath) && f.Width >= 780 {
-			_, err = tx.Exec(r.Context(), `INSERT INTO frames(film_id,image_path) VALUES($1,$2) ON CONFLICT(image_path) DO NOTHING`, int32(id), f.FilePath)
-			if err != nil {
-				http.Error(w, "Could not import frames", 500)
-				return
-			}
-		}
-	}
-	if err = tx.Commit(r.Context()); err != nil {
-		http.Error(w, "Could not import frames", 500)
-		return
-	}
-	http.Redirect(w, r, fmt.Sprintf("/admin/freezeframe?film_id=%d&message=Frames+imported.+Review+before+approving.", id), 303)
+
+type ImportBackdropsRequest struct {
+	FilmID int32
 }
-func (h *Handler) SaveFrames(w http.ResponseWriter, r *http.Request) {
+
+func GetImportBackdropsRequest(r *http.Request) (ImportBackdropsRequest, error) {
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Invalid curation", 400)
+		return ImportBackdropsRequest{}, err
+	}
+	filmID, err := strconv.ParseInt(r.FormValue("film_id"), 10, 32)
+	if err != nil {
+		return ImportBackdropsRequest{}, err
+	}
+	return ImportBackdropsRequest{FilmID: int32(filmID)}, nil
+}
+
+func (h *Handler) ImportBackdrops(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	reqID := middleware.GetRequestID(ctx)
+	log := h.logger.With(
+		slog.String("method", "ImportBackdrops"),
+		slog.String("request_id", reqID),
+	)
+
+	body, err := GetImportBackdropsRequest(r)
+	if err != nil {
+		log.WarnContext(ctx, "invalid import request", slog.String("error", err.Error()))
+		http.Error(w, "Choose a catalogue film", http.StatusBadRequest)
 		return
 	}
-	id, _ := strconv.ParseInt(r.FormValue("film_id"), 10, 32)
-	if r.FormValue("reviewed") != "yes" {
-		http.Error(w, "Confirm that frames contain no titles, credits or answer-revealing text", 400)
+
+	if err = h.service.ImportBackdrops(ctx, body.FilmID); err != nil {
+		switch {
+		case errors.Is(err, ErrInvalidFilmID), errors.Is(err, ErrUnknownFilm):
+			log.WarnContext(ctx, "film not in catalogue", slog.String("error", err.Error()))
+			http.Error(w, "Choose a catalogue film", http.StatusBadRequest)
+		case errors.Is(err, ErrTMDBUnavailable):
+			log.ErrorContext(ctx, "fetching backdrops from tmdb", slog.String("error", err.Error()))
+			http.Error(w, "TMDB could not provide frames. Please try again.", http.StatusBadGateway)
+		default:
+			log.ErrorContext(ctx, "importing frames", slog.String("error", err.Error()))
+			http.Error(w, "Could not import frames", http.StatusInternalServerError)
+		}
 		return
 	}
-	selected := map[int]int32{}
+	http.Redirect(w, r, fmt.Sprintf("/admin/freezeframe?film_id=%d&message=Frames+imported.+Review+before+approving.", body.FilmID), http.StatusSeeOther)
+}
+
+type SaveCurationRequest struct {
+	FilmID   int32
+	Reviewed bool
+	Orders   map[int32]int16
+}
+
+func GetSaveCurationRequest(r *http.Request) (SaveCurationRequest, error) {
+	if err := r.ParseForm(); err != nil {
+		return SaveCurationRequest{}, err
+	}
+	filmID, err := strconv.ParseInt(r.FormValue("film_id"), 10, 32)
+	if err != nil {
+		return SaveCurationRequest{}, err
+	}
+	orders := map[int32]int16{}
 	for key, values := range r.PostForm {
 		var frameID int32
 		if _, err := fmt.Sscanf(key, "order_%d", &frameID); err != nil {
 			continue
 		}
-		order, _ := strconv.Atoi(values[0])
+		order, err := strconv.ParseInt(values[0], 10, 16)
+		if err != nil {
+			return SaveCurationRequest{}, err
+		}
 		if order == 0 {
 			continue
 		}
-		if order < 1 || order > 4 || selected[order] != 0 {
-			http.Error(w, "Select exactly four frames with distinct positions 1–4", 400)
-			return
-		}
-		selected[order] = frameID
+		orders[frameID] = int16(order)
 	}
-	if len(selected) != 4 {
-		http.Error(w, "Select exactly four frames, hardest first", 400)
-		return
-	}
-	tx, err := h.service.repo.pool.Begin(r.Context())
-	if err != nil {
-		http.Error(w, "Could not save curation", 500)
-		return
-	}
-	defer tx.Rollback(r.Context())
-	// Serialize edits for this film before resetting its order.
-	var filmID int32
-	err = tx.QueryRow(r.Context(), `SELECT id FROM films WHERE id=$1 FOR UPDATE`, int32(id)).Scan(&filmID)
-	if err != nil {
-		http.Error(w, "Unknown film", 400)
-		return
-	}
-	_, err = tx.Exec(r.Context(), `UPDATE frames SET approved=false,curated_order=NULL WHERE film_id=$1`, int32(id))
-	if err != nil {
-		http.Error(w, "Could not save curation", 500)
-		return
-	}
-	for order, frameID := range selected {
-		tag, e := tx.Exec(r.Context(), `UPDATE frames SET approved=true,curated_order=$3 WHERE id=$1 AND film_id=$2 AND image_path ~ '^/[A-Za-z0-9]+\.(jpg|png|webp)$'`, frameID, int32(id), order)
-		if e != nil || tag.RowsAffected() != 1 {
-			http.Error(w, "Each selected frame must belong to this film and come from TMDB", 400)
-			return
-		}
-	}
-	if err = tx.Commit(r.Context()); err != nil {
-		http.Error(w, "Could not save curation", 500)
-		return
-	}
-	http.Redirect(w, r, fmt.Sprintf("/admin/freezeframe?film_id=%d&message=Curation+saved.", id), 303)
+	return SaveCurationRequest{
+		FilmID:   int32(filmID),
+		Reviewed: r.FormValue("reviewed") == "yes",
+		Orders:   orders,
+	}, nil
 }
-func (h *Handler) ScheduleGame(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Invalid schedule", 400)
-		return
-	}
-	date, err := time.Parse("2006-01-02", r.FormValue("date"))
-	if err != nil || date.Before(gameDay(time.Now())) {
-		http.Error(w, "Choose today or a future date", 400)
-		return
-	}
-	// Advisory lock prevents two admins scheduling the same day concurrently.
-	tx, err := h.service.repo.pool.Begin(r.Context())
+
+func (h *Handler) SaveCuration(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	reqID := middleware.GetRequestID(ctx)
+	log := h.logger.With(
+		slog.String("method", "SaveCuration"),
+		slog.String("request_id", reqID),
+	)
+
+	body, err := GetSaveCurationRequest(r)
 	if err != nil {
-		http.Error(w, "Could not schedule", 500)
+		log.WarnContext(ctx, "invalid curation request", slog.String("error", err.Error()))
+		http.Error(w, "Invalid curation", http.StatusBadRequest)
 		return
 	}
-	defer tx.Rollback(r.Context())
-	if _, err = tx.Exec(r.Context(), `SELECT pg_advisory_xact_lock($1)`, date.Unix()/86400); err != nil {
-		http.Error(w, "Could not schedule", 500)
+
+	if err = h.service.SaveCuration(ctx, body.FilmID, body.Reviewed, body.Orders); err != nil {
+		switch {
+		case errors.Is(err, ErrFramesNotReviewed):
+			log.WarnContext(ctx, "frames not reviewed", slog.String("error", err.Error()))
+			http.Error(w, "Confirm that frames contain no titles, credits or answer-revealing text", http.StatusBadRequest)
+		case errors.Is(err, ErrInvalidDifficulty):
+			log.WarnContext(ctx, "invalid difficulty", slog.String("error", err.Error()))
+			http.Error(w, "Positions must be between 1 and 4", http.StatusBadRequest)
+		case errors.Is(err, ErrUnknownFilm):
+			log.WarnContext(ctx, "unknown film", slog.String("error", err.Error()))
+			http.Error(w, "Unknown film", http.StatusBadRequest)
+		case errors.Is(err, ErrFrameNotInFilm):
+			log.WarnContext(ctx, "frame not in film", slog.String("error", err.Error()))
+			http.Error(w, "Each selected frame must belong to this film", http.StatusBadRequest)
+		default:
+			log.ErrorContext(ctx, "saving curation", slog.String("error", err.Error()))
+			http.Error(w, "Could not save curation", http.StatusInternalServerError)
+		}
 		return
 	}
-	var exists bool
-	if err = tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM games WHERE valid_at=$1 AND active)`, pgtype.Date{Time: date, Valid: true}).Scan(&exists); err != nil || exists {
-		http.Error(w, "That day already has a game", 409)
-		return
+	http.Redirect(w, r, fmt.Sprintf("/admin/freezeframe?film_id=%d&message=Curation+saved.", body.FilmID), http.StatusSeeOther)
+}
+
+type ScheduleGameRequest struct {
+	Date    time.Time `json:"date"`
+	FilmIDS []int32   `json:"film_ids"`
+}
+
+func GetScheduleGameRequest(r *http.Request) (ScheduleGameRequest, error) {
+	if err := r.ParseForm(); err != nil {
+		return ScheduleGameRequest{}, err
+	}
+	date, err := time.Parse(time.DateOnly, r.FormValue("date"))
+	if err != nil {
+		return ScheduleGameRequest{}, err
 	}
 	ids := r.PostForm["film_id"]
-	if len(ids) != 5 {
-		http.Error(w, "Choose five different curated films", 400)
-		return
+	filmIDs := make([]int32, len(ids))
+	for i, id := range ids {
+		filmID, err := strconv.ParseInt(id, 10, 32)
+		if err != nil {
+			return ScheduleGameRequest{}, err
+		}
+		filmIDs[i] = int32(filmID)
 	}
-	g := Game{ValidAt: date}
-	seen := map[int32]bool{}
-	for i, value := range ids {
-		parsed, _ := strconv.ParseInt(value, 10, 32)
-		id := int32(parsed)
-		if id <= 0 || seen[id] {
-			http.Error(w, "Choose five different curated films", 400)
-			return
-		}
-		seen[id] = true
-		reel := Reel{Seq: int16(i + 1)}
-		if err = tx.QueryRow(r.Context(), `SELECT id,title,release_year FROM films WHERE id=$1`, id).Scan(&reel.Film.Id, &reel.Film.Title, &reel.Film.Year); err != nil {
-			http.Error(w, "Unknown film", 400)
-			return
-		}
-		rows, e := tx.Query(r.Context(), `SELECT id,image_path,curated_order FROM frames WHERE film_id=$1 AND approved ORDER BY curated_order`, id)
-		if e != nil {
-			http.Error(w, "Could not load frames", 500)
-			return
-		}
-		for rows.Next() {
-			var f Frame
-			var order int16
-			f.FilmID = id
-			if e = rows.Scan(&f.ID, &f.ImagePath, &order); e != nil {
-				rows.Close()
-				http.Error(w, "Could not load frames", 500)
-				return
-			}
-			reel.ReelFrames = append(reel.ReelFrames, ReelFrame{Seq: order, Difficulty: 10 - order*2, Frame: f})
-		}
-		e = rows.Err()
-		rows.Close()
-		if e != nil || len(reel.ReelFrames) != 4 {
-			http.Error(w, "Each film must have four approved frames", 400)
-			return
-		}
-		candidates, e := tx.Query(r.Context(), `SELECT id,title,release_year FROM films WHERE id<>$1 AND lower(title)<>lower($3)
- AND (imdb_id IS NULL OR imdb_id IS DISTINCT FROM (SELECT imdb_id FROM films WHERE id=$1))
- ORDER BY ABS(release_year-$2),random() LIMIT 30`, id, reel.Film.Year, reel.Film.Title)
-		if e != nil {
-			http.Error(w, "Could not select options", 500)
-			return
-		}
-		var wrong []film.Film
-		for candidates.Next() {
-			var f film.Film
-			if e = candidates.Scan(&f.Id, &f.Title, &f.Year); e != nil {
-				candidates.Close()
-				http.Error(w, "Could not select options", 500)
-				return
-			}
-			wrong = append(wrong, f)
-		}
-		e = candidates.Err()
-		candidates.Close()
-		if e != nil || len(wrong) < 4 {
-			http.Error(w, "At least five catalogue films are required", 400)
-			return
-		}
-		// Prefer the closest era; randomise choices among nearby films.
-		if len(wrong) > 12 {
-			wrong = wrong[:12]
-		}
-		rand.Shuffle(len(wrong), func(a, b int) { wrong[a], wrong[b] = wrong[b], wrong[a] })
-		options := append(wrong[:4:4], reel.Film)
-		rand.Shuffle(len(options), func(a, b int) { options[a], options[b] = options[b], options[a] })
-		for j, f := range options {
-			reel.Alternatives = append(reel.Alternatives, Alternative{Seq: int16(j + 1), Film: f})
-		}
-		g.Reels = append(g.Reels, reel)
-	}
-	if err = g.Validate(); err != nil {
-		http.Error(w, err.Error(), 400)
-		return
-	}
-	var gameID int32
-	err = tx.QueryRow(r.Context(), `INSERT INTO games(valid_at) VALUES($1) RETURNING id`, pgtype.Date{Time: date, Valid: true}).Scan(&gameID)
+	return ScheduleGameRequest{Date: date, FilmIDS: filmIDs}, nil
+}
+
+func (h *Handler) ScheduleGame(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	reqID := middleware.GetRequestID(ctx)
+	log := h.logger.With(
+		slog.String("method", "ScheduleGame"),
+		slog.String("request_id", reqID),
+	)
+
+	body, err := GetScheduleGameRequest(r)
 	if err != nil {
-		http.Error(w, "Could not schedule", 500)
+		log.WarnContext(ctx, "invalid schedule request", slog.String("error", err.Error()))
+		http.Error(w, "Invalid schedule", http.StatusBadRequest)
 		return
 	}
-	for _, reel := range g.Reels {
-		var reelID int32
-		if err = tx.QueryRow(r.Context(), `INSERT INTO reels(game_id,film_id,seq) VALUES($1,$2,$3) RETURNING id`, gameID, reel.Film.Id, reel.Seq).Scan(&reelID); err != nil {
-			http.Error(w, "Could not schedule", 500)
-			return
+
+	if _, err = h.service.ScheduleGame(ctx, body.Date, body.FilmIDS); err != nil {
+		var invalid *ValidationError
+		switch {
+		case errors.Is(err, ErrPastDate):
+			log.WarnContext(ctx, "date in the past", slog.String("error", err.Error()))
+			http.Error(w, "Choose today or a future date", http.StatusBadRequest)
+		case errors.Is(err, ErrInvalidFilmID), errors.Is(err, ErrRepeatedFilm):
+			log.WarnContext(ctx, "invalid film selection", slog.String("error", err.Error()))
+			http.Error(w, "Choose five different films", http.StatusBadRequest)
+		case errors.Is(err, ErrUnknownFilm):
+			log.WarnContext(ctx, "unknown film", slog.String("error", err.Error()))
+			http.Error(w, "Unknown film", http.StatusBadRequest)
+		case errors.As(err, &invalid):
+			log.WarnContext(ctx, "invalid game", slog.String("error", err.Error()))
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		case errors.Is(err, database.ErrDuplicateEntry):
+			log.WarnContext(ctx, "day already scheduled", slog.String("error", err.Error()))
+			http.Error(w, "That day already has a game", http.StatusConflict)
+		default:
+			log.ErrorContext(ctx, "scheduling game", slog.String("error", err.Error()))
+			http.Error(w, "Could not schedule", http.StatusInternalServerError)
 		}
-		for _, rf := range reel.ReelFrames {
-			if _, err = tx.Exec(r.Context(), `INSERT INTO reel_frames(reel_id,frame_id,difficulty,seq) VALUES($1,$2,$3,$4)`, reelID, rf.Frame.ID, rf.Difficulty, rf.Seq); err != nil {
-				http.Error(w, "Could not schedule", 500)
-				return
-			}
-		}
-		for _, a := range reel.Alternatives {
-			if _, err = tx.Exec(r.Context(), `INSERT INTO reel_alternatives(reel_id,film_id,seq) VALUES($1,$2,$3)`, reelID, a.Film.Id, a.Seq); err != nil {
-				http.Error(w, "Could not schedule", 500)
-				return
-			}
-		}
-	}
-	if err = tx.Commit(r.Context()); err != nil {
-		http.Error(w, "Could not schedule", 500)
 		return
 	}
-	http.Redirect(w, r, "/admin/freezeframe?message=Daily+game+scheduled.", 303)
+	http.Redirect(w, r, "/admin/freezeframe?message=Daily+game+scheduled.", http.StatusSeeOther)
 }
