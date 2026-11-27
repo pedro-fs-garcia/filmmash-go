@@ -3,14 +3,9 @@
 {{ define "content" }}
 
 <style>
-    /* Freeze Frame — page-local styles. Colors are the base.html tokens
-       (docs/visual-identity.md §2) and the layout reuses the .ff-* recipes
-       already in base.html; only what base.html doesn't cover lives here. */
+    /* Freeze Frame styles not covered by base.html. */
 
-    /* Reel-progress fill. Games always have 5 reels (game validation), so
-       the fill keys off the current reel via a data-seq attribute — this
-       keeps the templated value out of a `style` attribute (which tooling
-       parses as static CSS) while reusing base.html's .ff-progress bar. */
+    /* Progress fill keyed off data-seq; games always have 5 reels. */
     .ff-progress-fill {
         width: 0;
     }
@@ -31,8 +26,7 @@
         text-transform: uppercase;
     }
 
-    /* All of a reel's stills ship in the round; the reveal script shows one
-       at a time by moving the .is-current class forward. */
+    /* Only the .is-current still is shown. */
     .ff-still {
         display: none;
     }
@@ -41,8 +35,7 @@
         display: block;
     }
 
-    /* "No film today" — doubles as the graceful state before a round is
-       wired into the handler. */
+    /* "No film today" state. */
     .ff-empty {
         max-width: min(95vw, 640px);
         margin: clamp(3rem, 12vh, 6rem) auto 0;
@@ -91,15 +84,10 @@
     });
 
     (function () {
-        // Freeze Frame — client-side frame reveal. Every still of a reel ships
-        // in the round; only one shows at a time and "Reveal next frame" steps
-        // forward. State lives in the DOM (the figure's data-revealed and the
-        // .is-current still), so it resets by itself when htmx swaps a new
-        // round into #ff-round — no re-init needed.
+        // Reveal state lives in the DOM, so an htmx swap of #ff-round resets it.
         function figure() { return document.querySelector("#ff-round .ff-frame"); }
 
-        // Read by each option's hx-vals (js:) so the submission reports how
-        // many stills the player needed before guessing.
+        // Read by each option's hx-vals to report how many stills were revealed.
         window.ffFramesRevealed = function () {
             var fig = figure();
             return fig ? (parseInt(fig.dataset.revealed, 10) || 1) : 1;
@@ -123,8 +111,7 @@
             var counter = document.querySelector("#ff-round .ff-frame-n");
             if (counter) counter.textContent = shown;
 
-            // Author CSS sets .ff-next { display: flex }, which beats the UA
-            // [hidden] rule, so hide via inline style once every still is out.
+            // .ff-next sets display:flex, which overrides [hidden].
             if (shown >= stills.length) btn.style.display = "none";
         });
     })();

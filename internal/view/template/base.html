@@ -110,10 +110,7 @@
             z-index: 3;
         }
 
-        /* Page content lives in <main>, a plain block container, so
-           margin:auto + max-width children lay out exactly as in block
-           flow; flex-grow pushes the footer to the viewport bottom on
-           short pages. */
+        /* Pushes the footer to the bottom on short pages. */
         main {
             flex: 1 0 auto;
         }
@@ -399,8 +396,7 @@
             flex-shrink: 0;
         }
 
-        /* Current page: gold plate, dark glyphs. The play icon inverts
-           into a filled disc so it still reads against the plate. */
+        /* Current page: gold plate; the play icon inverts to a filled disc. */
         .side-nav-links a[aria-current="page"] {
             color: var(--noir-black);
             font-weight: 700;
@@ -797,8 +793,7 @@
             text-transform: uppercase;
         }
 
-        /* Progress reads as a strip of film: a gold fill running under a
-           repeating frame-line overlay. */
+        /* Gold fill under a repeating frame-line overlay. */
         .ff-progress {
             position: relative;
             width: min(45%, 420px);
@@ -846,8 +841,7 @@
             box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
         }
 
-        /* Four framing marks. Two ride the figure and two the .ff-marks
-           span, since one element only offers two pseudo-elements. */
+        /* Corner marks: two on the figure, two on .ff-marks. */
         .ff-frame::before,
         .ff-frame::after,
         .ff-marks::before,
@@ -893,8 +887,7 @@
             border-top: 0;
         }
 
-        /* The still keeps its own grade: the global sepia wash would fight
-           the frame's own lighting. */
+        /* Stills skip the global sepia filter. */
         .ff-still {
             max-width: 100%;
             max-height: 100%;
@@ -1035,10 +1028,7 @@
             font-weight: 700;
             line-height: 1.1;
         }
-        /* Scoped to this class, not just "span", so the count-up span
-           carrying the actual number (see data-ff-countup) keeps the
-           parent's huge font-size instead of inheriting this label
-           treatment too. */
+        /* Class-scoped so the data-ff-countup span keeps the parent's font size. */
         .ff-results-number-label {
             display: block;
             margin-top: 0.75rem;
@@ -1109,11 +1099,7 @@
             opacity: 0.5;
         }
 
-        /* The payoff of the card: points earned, with the running total as
-           a visual bar underneath rather than a line of plain text. Reuses
-           .ff-progress/.ff-progress-fill, so it gets the same fill-in
-           animation and film-strip texture as the reel-progress bar up
-           top, for free. */
+        /* Points earned, with the running total as a .ff-progress bar. */
         .ff-stat-panel {
             margin-top: 1.75rem;
             padding: 1.5rem 1.25rem 1.75rem;
@@ -1139,9 +1125,7 @@
             text-transform: uppercase;
         }
 
-        /* The primary action on a card full of secondary links — filled
-           gold rather than the outlined .ff-results-link treatment, same
-           gold-on-noir language as the avatar/CTA elements elsewhere. */
+        /* Primary action: filled gold. */
         .ff-cta {
             display: inline-flex;
             align-items: center;
@@ -1205,14 +1189,9 @@
             height: 1.1rem;
         }
 
-        /* ---- Microinteractions ------------------------------------
-           Every swap of #ff-round (new take, new reel, results) tears
-           down and rebuilds these nodes, so there's no "before" state to
-           transition from — each animation instead plays once on mount,
-           which CSS does automatically for a freshly-inserted element. */
+        /* ---- Microinteractions: each plays once when #ff-round swaps in */
 
-        /* Clicked immediately on answer, before the server round-trip
-           resolves (see base.html's click listener). */
+        /* Set on click, before the server responds. */
         .ff-option.is-guessing {
             color: var(--gold-bright);
             border-color: var(--gold-bright);
@@ -1224,9 +1203,7 @@
             50% { opacity: 0.55; }
         }
 
-        /* Server marks the wrong pick with .ff-option-wrong on the swap
-           that reveals it — give it a tactile "no" instead of just
-           appearing dimmed. */
+        /* .ff-option-wrong is set by the server on the revealing swap. */
         .ff-option.ff-option-wrong {
             animation: ff-shake 0.4s ease-in-out;
         }
@@ -1247,7 +1224,7 @@
             to { opacity: 1; transform: translateY(0); }
         }
 
-        /* Each new still fades in rather than popping in with the swap. */
+        /* Each new still fades in. */
         .ff-frame {
             animation: ff-frame-in 0.5s ease;
         }
@@ -1257,11 +1234,7 @@
             to { opacity: 1; }
         }
 
-        /* Held for the ~320ms window base.html's beforeSwap listener waits
-           on a resolving answer (correct, or takes exhausted) before it
-           swaps in the results card — a still coming alive for a beat
-           instead of snapping straight to the score. Scoped to the frame
-           alone; the quiz chrome around it doesn't move. */
+        /* Plays during the ~320ms hold before the results card swaps in. */
         .ff-frame.ff-frame-resolve {
             animation: ff-frame-resolve 0.32s ease-in forwards;
         }
@@ -1270,9 +1243,7 @@
             to { transform: scale(1.06); filter: contrast(1.1) brightness(1.1) saturate(1.15); }
         }
 
-        /* The fill's width is already correct on mount (set by the
-           data-seq rules above); scaling it in from zero reads as the
-           bar "catching up" to the current reel. */
+        /* Width comes from the data-seq rules; this only scales it in. */
         .ff-progress-fill {
             transform-origin: left;
             animation: ff-fill-in 0.6s cubic-bezier(0.4, 0, 0.2, 1);
@@ -1283,11 +1254,7 @@
             to { transform: scaleX(1); }
         }
 
-        /* The results/outcome card rises into place on its own mount (no
-           whole-page crossfade — that faded the quiz chrome too on every
-           wrong guess, which just needs the frame itself to change), and
-           the earned-points number pops in with a touch of overshoot —
-           the payoff for the choice that was just made. */
+        /* Results card rises in; the points number pops with slight overshoot. */
         .ff-results {
             animation: ff-card-in 0.4s ease;
         }
@@ -1319,12 +1286,226 @@
             }
         }
 
-        /* Stack the still over the answers before the two columns get too
-           narrow to read. */
+        /* Stack the still over the answers on narrow screens. */
         @media (max-width: 860px) {
             .ff-body {
                 grid-template-columns: minmax(0, 1fr);
             }
+        }
+
+        /* ===================== History page ====================== */
+        .history {
+            max-width: min(95vw, 1080px);
+            margin: clamp(1.25rem, 4vh, 2.75rem) auto 0;
+        }
+        .history-hero { text-align: center; margin-bottom: 2.25rem; }
+        .history-eyebrow, .history-stat dt, .history-day-date span {
+            margin: 0;
+            color: var(--gold);
+            font-size: 0.65rem;
+            letter-spacing: 0.3em;
+            text-transform: uppercase;
+        }
+        .history-hero h1 { font-size: clamp(2.25rem, 6vw, 3.5rem); margin: 0.35rem 0 0.5rem; }
+        .history-lede { margin: 0; color: var(--ivory-dim); line-height: 1.6; }
+
+        .history-stats {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 1px;
+            margin: 0;
+            background: var(--line);
+            border: 1px solid var(--line);
+        }
+        .history-stat {
+            padding: 1.4rem 1rem;
+            text-align: center;
+            background: linear-gradient(180deg, var(--noir-panel-2), var(--noir-panel));
+        }
+        .history-stat dd {
+            margin: 0.6rem 0 0;
+            color: var(--ivory);
+            font-size: clamp(1.9rem, 4vw, 2.6rem);
+            font-weight: 700;
+            line-height: 1;
+        }
+        .history-stat dd span {
+            display: block;
+            margin-top: 0.5rem;
+            color: var(--ivory-dim);
+            font-size: 0.7rem;
+            font-weight: 400;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+        }
+
+        .history-section { margin-top: 3rem; }
+        .history-section-head {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 0.75rem 1.5rem;
+            padding-bottom: 0.75rem;
+            border-bottom: 1px solid var(--line);
+        }
+        .history-section-head h2 {
+            margin: 0;
+            color: var(--gold-bright);
+            font-size: 0.9rem;
+            letter-spacing: 0.35em;
+            text-transform: uppercase;
+        }
+        .history-section-nav { display: flex; gap: 1.25rem; font-size: 0.8rem; }
+        .history-section-nav a, .history-section-nav a:visited { color: var(--ivory-dim); text-decoration: none; }
+        .history-section-nav a:hover, .history-section-nav a:focus-visible { color: var(--gold-bright); }
+        .history-note { margin: 0.9rem 0 1.5rem; color: var(--ivory-dim); font-size: 0.8rem; line-height: 1.6; }
+
+        .history-days {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+            gap: 1rem;
+            margin: 0;
+            padding: 0;
+            list-style: none;
+        }
+        .history-day {
+            display: flex;
+            flex-direction: column;
+            gap: 1.1rem;
+            padding: 1.25rem;
+            background: var(--noir-panel);
+            border: 1px solid var(--line);
+            border-top: 2px solid var(--line);
+        }
+        .history-day.is-complete {
+            background: linear-gradient(180deg, var(--noir-panel-2), var(--noir-panel));
+            border-top-color: var(--gold);
+        }
+        .history-day.is-paused { border-top-color: var(--ivory-dim); }
+        .history-day.is-missed { background: transparent; border-style: dashed; border-top-style: solid; }
+        .history-day-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
+        .history-day-date { margin: 0; color: var(--ivory); font-weight: 700; }
+        .history-day-date span { display: block; margin-bottom: 0.3rem; }
+        .history-day-date strong { color: var(--gold-bright); }
+        .history-badge {
+            flex-shrink: 0;
+            padding: 0.25rem 0.5rem;
+            color: var(--ivory-dim);
+            border: 1px solid var(--line);
+            font-size: 0.6rem;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+        .is-complete .history-badge { color: var(--gold-bright); border-color: var(--gold); }
+        .is-paused .history-badge { color: var(--ivory); border-color: var(--ivory-dim); }
+        .history-day-score {
+            margin: 0;
+            color: var(--ivory);
+            font-size: 2.4rem;
+            font-weight: 700;
+            line-height: 1;
+        }
+        .is-missed .history-day-score { color: var(--ivory-dim); }
+        .history-day-score span {
+            margin-left: 0.5rem;
+            color: var(--ivory-dim);
+            font-size: 0.75rem;
+            font-weight: 400;
+            letter-spacing: 0.08em;
+        }
+
+        .history-reels {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 4px;
+            margin: 0;
+            padding: 8px 6px;
+            list-style: none;
+            background:
+                radial-gradient(circle, rgba(243, 234, 211, 0.22) 0 1.3px, transparent 1.8px) 0 0 / 9px 8px repeat-x,
+                radial-gradient(circle, rgba(243, 234, 211, 0.22) 0 1.3px, transparent 1.8px) 0 100% / 9px 8px repeat-x,
+                #050505;
+            border-radius: 2px;
+        }
+        .history-reel {
+            display: grid;
+            place-items: center;
+            aspect-ratio: 4 / 3;
+            background: #141210;
+            outline: 1px dashed rgba(201, 162, 75, 0.25);
+            outline-offset: -3px;
+            font-size: 0.8rem;
+            font-weight: 700;
+        }
+        .history-reel.is-hit { color: var(--noir-black); background: linear-gradient(180deg, var(--gold-bright), var(--gold)); outline: 0; }
+        .history-reel.is-miss { color: var(--ivory); background: var(--crimson); outline: 0; }
+
+        .history-day-link, .history-day-link:visited {
+            display: flex;
+            justify-content: space-between;
+            margin-top: auto;
+            padding-top: 0.9rem;
+            color: var(--gold);
+            border-top: 1px solid var(--line);
+            font-size: 0.85rem;
+            text-decoration: none;
+        }
+        .is-missed .history-day-link { color: var(--ivory); }
+        .history-day-link:hover, .history-day-link:focus-visible { color: var(--gold-bright); }
+
+        .history-votes { margin: 0.5rem 0 0; padding: 0; list-style: none; }
+        .history-vote {
+            display: grid;
+            grid-template-columns: 7rem minmax(0, 1fr) auto minmax(0, 1fr);
+            align-items: baseline;
+            gap: 1rem;
+            padding: 0.9rem 0.5rem;
+            border-bottom: 1px solid var(--line);
+        }
+        .history-vote:hover { background: rgba(201, 162, 75, 0.05); }
+        .history-vote-date { color: var(--ivory-dim); font-size: 0.75rem; }
+        .history-vote-film, .history-vote-film:visited {
+            min-width: 0;
+            overflow-wrap: break-word;
+            color: var(--ivory-dim);
+            text-decoration: none;
+        }
+        .history-vote-film.is-winner { color: var(--ivory); font-weight: 700; }
+        .history-vote-film:hover, .history-vote-film:focus-visible { color: var(--gold-bright); }
+        .history-vote-film span { font-size: 0.8em; font-weight: 400; opacity: 0.6; }
+        .history-vote-over { color: var(--gold); font-size: 0.65rem; letter-spacing: 0.15em; text-transform: uppercase; }
+
+        .history-empty {
+            margin: 1.5rem 0 0;
+            padding: 2rem 1rem;
+            color: var(--ivory-dim);
+            text-align: center;
+            border: 1px dashed var(--line);
+        }
+        .history-empty a { color: var(--gold); }
+
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
+
+        @media (max-width: 640px) {
+            .history-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .history-vote {
+                grid-template-columns: auto minmax(0, 1fr);
+                grid-template-areas: "date date" "win win" "over lose";
+                gap: 0.3rem 0.6rem;
+            }
+            .history-vote-date { grid-area: date; }
+            .history-vote-film.is-winner { grid-area: win; }
+            .history-vote-over { grid-area: over; }
+            .history-vote-film:not(.is-winner) { grid-area: lose; }
         }
 
         /* ===================== My votes page ===================== */
@@ -1475,16 +1656,12 @@
         }
 
         /* ===================== Film modal ======================== */
-        /* body > * puts #modal and the footer at the same z-index 3,
-           which traps the overlay's z-index 30 inside #modal's stacking
-           context and let the (later-in-DOM) footer paint over the
-           dialog. Raise #modal so the dialog stacks above the footer. */
+        /* body > * gives #modal and the footer the same z-index; lift #modal above it. */
         #modal {
             z-index: 40;
         }
 
-        /* Hide the top bar while a modal is open so it can't overlap
-           the dialog on small screens. */
+        /* Hide the top bar while a modal is open. */
         body:has(#modal .modal-overlay) .topbar {
             display: none;
         }
@@ -1821,7 +1998,7 @@
                 </svg>
                 <span>Freeze Frame</span>
             </a>
-            <a>
+            <a href="/ui/freezeframe/leaderboard" data-nav="/ui/freezeframe/leaderboard">
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                     stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M7 4h10v5a5 5 0 0 1-10 0z"/>
@@ -1830,15 +2007,6 @@
                     <path d="M12 14v3.5M8.5 20h7"/>
                 </svg>
                 <span>Leaderboard</span>
-            </a>
-            <a>
-                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                    stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
-                    <rect x="3" y="4" width="18" height="4" rx="1"/>
-                    <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"/>
-                    <path d="M10 12.5h4"/>
-                </svg>
-                <span>Archive</span>
             </a>
             <a href="/ui/" data-nav="/ui">
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -1855,13 +2023,14 @@
                 </svg>
                 <span>Film List</span>
             </a>
-            <a href="/ui/my_votes" data-nav="/ui/my_votes">
+            <a href="/ui/history" data-nav="/ui/history">
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                    stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="9"/>
-                    <path d="m8.4 12.3 2.4 2.4 4.8-5"/>
+                    stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="4" rx="1"/>
+                    <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"/>
+                    <path d="M10 12.5h4"/>
                 </svg>
-                <span>My Votes</span>
+                <span>History</span>
             </a>
             <a>
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -1908,18 +2077,31 @@
                 });
             }
 
-            // Light up the drawer row for the page we are on. "/ui" only
-            // matches exactly, so a film detail page does not claim Duel.
+            // Highlight the longest matching nav row; "/ui" only matches exactly.
             var path = window.location.pathname.replace(/\/+$/, "") || "/ui";
+            var currentNavLink = null;
             document.querySelectorAll(".side-nav-links a[data-nav]").forEach(function (link) {
                 var base = link.getAttribute("data-nav");
                 var hit = base === "/ui"
                     ? path === "/ui"
                     : path === base || path.indexOf(base + "/") === 0;
-                if (hit) {
-                    link.setAttribute("aria-current", "page");
+                if (hit && (!currentNavLink || base.length > currentNavLink.getAttribute("data-nav").length)) {
+                    currentNavLink = link;
                 }
             });
+            if (currentNavLink) {
+                currentNavLink.setAttribute("aria-current", "page");
+            }
+
+            // Point sign-in links back at the current page; re-run after htmx swaps.
+            function wireLoginReturnTo() {
+                var here = window.location.pathname + window.location.search;
+                document.querySelectorAll('a[href="/auth/login"]').forEach(function (link) {
+                    link.href = "/auth/login?next=" + encodeURIComponent(here);
+                });
+            }
+            wireLoginReturnTo();
+            document.addEventListener("htmx:afterSwap", wireLoginReturnTo);
         })();
     </script>
 
@@ -1941,9 +2123,7 @@
             }
             countdowns(); setInterval(countdowns, 1000);
             document.addEventListener('htmx:afterSwap', countdowns);
-            // Freeze Frame — count the earned/final score up from zero
-            // instead of it just appearing, so landing on the number after
-            // an answer feels like a payoff rather than a label.
+            // Freeze Frame — count scores up from zero.
             var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             function countUps() {
                 document.querySelectorAll('[data-ff-countup]').forEach(function (el) {
@@ -1980,20 +2160,12 @@
                 if (!message) { message = document.createElement('p'); message.dataset.ffError = ''; message.setAttribute('role', 'alert'); round.prepend(message); }
                 message.textContent = 'Your take could not be saved. Refresh to resume your game.';
             });
-            // Freeze Frame — mark the clicked option as "guessing" the instant
-            // it's clicked, before the server round-trip resolves. The class
-            // dies with the DOM node on the next htmx swap, so there's
-            // nothing to clean up.
+            // Freeze Frame — mark the clicked option until the next swap replaces it.
             document.addEventListener('click', function (event) {
                 var btn = event.target.closest('.ff-option[type="submit"]');
                 if (btn) btn.classList.add('is-guessing');
             });
-            // Freeze Frame — when an answer resolves the reel (correct, or
-            // the last of four takes), hold on the still for a beat and
-            // let it "resolve" (see .ff-frame-resolve) before swapping to
-            // the results card. The server marks this with X-FF-Resolve so
-            // the far more common "wrong, try again" response — which
-            // should stay snappy — never pays this delay.
+            // Freeze Frame — on X-FF-Resolve, hold the still briefly before swapping in results.
             document.body.addEventListener('htmx:beforeSwap', function (event) {
                 if (reduceMotion || event.target.id !== 'ff-round') return;
                 if (!window.htmx || typeof htmx.swap !== 'function') return;

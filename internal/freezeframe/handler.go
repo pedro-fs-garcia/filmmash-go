@@ -29,7 +29,6 @@ func NewHandler(logger *slog.Logger, service *Service) *Handler {
 	return &Handler{logger: logger, service: service}
 }
 
-// Compatibility entry points use the same server-backed daily flow.
 func (h *Handler) GetRound(w http.ResponseWriter, r *http.Request)     { h.DailyGame(w, r) }
 func (h *Handler) SubmitAnswer(w http.ResponseWriter, r *http.Request) { h.DailyAnswer(w, r) }
 

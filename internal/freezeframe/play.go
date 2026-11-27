@@ -8,10 +8,11 @@ import (
 	"errors"
 	"filmmash/internal/auth"
 	"fmt"
-	"github.com/google/uuid"
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // Every player uses the same UTC calendar boundary, including the archive.
@@ -28,9 +29,7 @@ type Outcome struct {
 	Points  int    `json:"points"`
 }
 
-// Quip reacts to how the reel actually went, not just whether it was a
-// win — a method (not a stored field) so it stays free to change without
-// touching the JSON already persisted in freeze_frame_plays.progress.
+// Quip is derived on read, so its wording isn't baked into stored progress.
 func (o Outcome) Quip() string {
 	if !o.Correct {
 		return "That one got away."
@@ -46,6 +45,7 @@ func (o Outcome) Quip() string {
 		return "Clutch save on the last frame."
 	}
 }
+
 type PlayProgress struct {
 	Current  int       `json:"current"`
 	Guesses  []int32   `json:"guesses"`
@@ -272,15 +272,7 @@ func dailyView(g Game, p Play, signedIn bool) DailyView {
 	return v
 }
 
-// reelRow renders a reel's outcome as four Wordle-style marks: one per
-// take, ✗ for a used-up wrong guess (also the mark for the fourth take if
-// the reel was never solved), ✓ for the correct take, and a middle dot for
-// takes never needed. This keeps the share grid spoiler-free — no film
-// names, just shape — while reading at a glance. Deliberately plain-text
-// symbols (the same ✓/✗ used elsewhere in the app) rather than emoji: the
-// colored-square emoji this used before depend on a color emoji font that
-// not every WhatsApp client has, and render as unreadable tofu boxes
-// without it.
+// reelRow renders a reel's outcome as four Wordle-style marks
 func reelRow(o Outcome) string {
 	row := ""
 	for i := 1; i < o.Takes; i++ {

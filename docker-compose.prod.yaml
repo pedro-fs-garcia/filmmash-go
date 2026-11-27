@@ -1,5 +1,5 @@
 # Production overrides for the VPS.
-# Leave COMPOSE_PROFILES unset in the VPS .env so the local monitoring stack stays off; 
+# Leave COMPOSE_PROFILES unset in the VPS .env so the local monitoring stack stays off;
 # Alloy ships telemetry to Grafana Cloud instead.
 services:
   app:

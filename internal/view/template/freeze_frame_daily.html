@@ -4,7 +4,7 @@
 {{ if .Error }}
 <article class="ff-results"><p class="ff-results-eyebrow">Freeze Frame</p><h1>The projector's resting</h1><p>{{ .Error }}</p><a class="ff-results-link" href="/ui/freezeframe/">Today's game</a></article>
 {{ else }}
-<header class="ff-head"><p class="ff-reel">Freeze Frame · {{ .Date }} · {{ .Score }} points</p><nav class="ff-game-nav" aria-label="Freeze Frame"><a href="/ui/freezeframe/history">History &amp; archive</a><a href="/ui/freezeframe/leaderboard">Leaderboard</a></nav></header>
+<header class="ff-head"><p class="ff-reel">Freeze Frame · {{ .Date }} · {{ .Score }} points</p><nav class="ff-game-nav" aria-label="Freeze Frame"><a href="/ui/history">History &amp; archive</a><a href="/ui/freezeframe/leaderboard">Leaderboard</a></nav></header>
 {{ if .Finished }}
 <article class="ff-results" aria-labelledby="ff-results-title">
 <p class="ff-results-eyebrow">Today's screening is complete</p><h1 id="ff-results-title">That's a wrap.</h1><p class="ff-results-intro">{{ .FinalQuip }}</p>
@@ -12,7 +12,7 @@
 <ol class="ff-outcomes">{{ range .Outcomes }}<li><span>Reel {{ .Reel }} · {{ if .Correct }}✓ Correct{{ else }}✗ Four takes exhausted{{ end }}</span><strong>{{ .Points }} pts</strong><span>{{ .Film }} · {{ .Takes }} takes</span></li>{{ end }}</ol>
 <a class="ff-results-link ff-share" href="{{ .ShareURL }}" target="_blank" rel="noopener noreferrer">Share on WhatsApp ↗</a>
 <p>Already played this day. Next game in <strong data-ff-countdown="{{ .NextAt }}">at midnight UTC</strong>.</p><p class="ff-muted">All daily games reset at 00:00 UTC.</p>
-{{ if .SignedIn }}<a class="ff-results-link" href="/ui/freezeframe/history">Play a missed day</a>{{ else }}<p><a class="ff-results-link" href="/auth/login">Sign in to keep your history</a></p>{{ end }}
+{{ if .SignedIn }}<a class="ff-results-link" href="/ui/history">Play a missed day</a>{{ else }}<p><a class="ff-results-link" href="/auth/login">Sign in to keep your history</a></p>{{ end }}
 <a class="ff-results-link" href="/ui/films">Explore films →</a>
 </article>
 {{ else if .Pending }}

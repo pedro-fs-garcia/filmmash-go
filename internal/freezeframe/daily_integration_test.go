@@ -93,7 +93,22 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 	mux.HandleFunc("/ui/freezeframe/", authService.SessionMiddleware(h.DailyGame))
 	mux.HandleFunc("/ui/freezeframe/submit_answer", authService.SessionMiddleware(h.DailyAnswer))
 	mux.HandleFunc("/ui/freezeframe/next", authService.SessionMiddleware(h.DailyNext))
-	mux.HandleFunc("/ui/freezeframe/history", authService.SessionMiddleware(h.History))
+	mux.HandleFunc("/ui/history", authService.SessionMiddleware(func(w http.ResponseWriter, r *http.Request) {
+		session, ok := h.requireAccount(w, r)
+		if !ok {
+			return
+		}
+		days, streak, e := h.GetUserHistory(w, r, session.UserID)
+		if e != nil {
+			http.Error(w, e.Error(), http.StatusInternalServerError)
+			return
+		}
+		score := 0
+		if len(days) > 0 {
+			score = days[0].Score
+		}
+		fmt.Fprintf(w, "score=%d streak=%d", score, streak)
+	}))
 	mux.HandleFunc("/ui/freezeframe/leaderboard", authService.SessionMiddleware(h.Leaderboard))
 	for path, handler := range map[string]http.HandlerFunc{"/admin/freezeframe": h.AdminFrames, "/admin/freezeframe/import": h.ImportFrames, "/admin/freezeframe/curate": h.SaveFrames, "/admin/freezeframe/schedule": h.ScheduleGame} {
 		mux.Handle(path, authService.SessionCtx(auth.RequiresRole("admin")(handler)))
@@ -202,8 +217,8 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 	if !strings.Contains(get("/ui/freezeframe/"), `data-ff-countup="500"`) {
 		t.Fatal("other device replayed day")
 	}
-	history := get("/ui/freezeframe/history")
-	if !strings.Contains(history, "500 / 1000 points") || !strings.Contains(history, "Current streak: 1 days") {
+	history := get("/ui/history")
+	if !strings.Contains(history, "score=500 ") || !strings.Contains(history, "streak=1") {
 		t.Fatal("account history/streak missing")
 	}
 	if !strings.Contains(get("/ui/freezeframe/leaderboard"), ">500</td>") {
@@ -230,7 +245,7 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 	if !strings.Contains(html, `data-ff-countup="1000"`) {
 		t.Fatal("archive score wrong")
 	}
-	if !strings.Contains(get("/ui/freezeframe/history"), "Current streak: 1 days") {
+	if !strings.Contains(get("/ui/history"), "streak=1") {
 		t.Fatal("late archive play repaired streak")
 	}
 	if !strings.Contains(get("/ui/freezeframe/?date="+day), "That's a wrap.") {

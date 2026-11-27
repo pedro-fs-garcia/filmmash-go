@@ -6,6 +6,7 @@ import (
 	"filmmash/internal/duel"
 	"filmmash/internal/film"
 	"filmmash/internal/freezeframe"
+	"filmmash/internal/history"
 	"filmmash/internal/metrics"
 	"filmmash/internal/middleware"
 	"filmmash/internal/vote"
@@ -26,6 +27,7 @@ func NewRouter(
 	voteHandler *vote.Handler,
 	adminHandler *admin.Handler,
 	freezeFrameHandler *freezeframe.Handler,
+	historyHandler *history.Handler,
 ) *chi.Mux {
 	router := chi.NewRouter()
 
@@ -57,14 +59,15 @@ func NewRouter(
 			r.Get("/films/search", filmHandler.SearchFilmsHandler)
 			r.Get("/film/{id}", filmHandler.FilmHandler)
 			r.Get("/film/votes/{film_id}", voteHandler.ListFilmVotes)
-			r.Get("/my_votes", authService.SessionMiddleware(voteHandler.MyVotesHandler))
+			r.With(authService.SessionCtx).Get("/history", historyHandler.HistoryHandler)
+			r.Get("/my_votes", redirectTo("/ui/history"))
 
 			r.Route("/freezeframe", func(r chi.Router) {
 				r.Use(authService.SessionCtx)
 				r.Get("/", freezeFrameHandler.DailyGame)
 				r.Post("/submit_answer", freezeFrameHandler.DailyAnswer)
 				r.Post("/next", freezeFrameHandler.DailyNext)
-				r.Get("/history", freezeFrameHandler.History)
+				r.Get("/history", redirectTo("/ui/history"))
 				r.Get("/leaderboard", freezeFrameHandler.Leaderboard)
 			})
 			r.Get("/freeze_frame", func(w http.ResponseWriter, r *http.Request) {
@@ -105,4 +108,10 @@ func NewRouter(
 	})
 
 	return router
+}
+
+func redirectTo(target string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target, http.StatusMovedPermanently)
+	}
 }

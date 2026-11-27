@@ -22,10 +22,7 @@ func (h *Handler) renderDaily(w http.ResponseWriter, r *http.Request, v DailyVie
 		return
 	}
 	if v.Pending || v.Finished {
-		// Lets the client briefly hold on the still and let it "resolve"
-		// before swapping to the results card, without delaying the far
-		// more frequent wrong-guess-same-reel response (see base.html's
-		// htmx:beforeSwap listener).
+		// Tells the client to hold on the still before swapping in the results card.
 		w.Header().Set("X-FF-Resolve", "1")
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -44,7 +41,7 @@ func (h *Handler) dailyRequest(w http.ResponseWriter, r *http.Request, answer, n
 	g, err := h.dailyGame(r.Context(), r)
 	if err != nil {
 		h.logger.Warn("daily game unavailable", "error", err)
-		message := "The projector is resting. Today's game is not ready yet. Please check back soon."
+		message := "Today's game is not ready yet. Please check back soon."
 		if r.FormValue("date") != "" {
 			message = "This day is unavailable. Sign in to access past games, or return to today's game."
 		}

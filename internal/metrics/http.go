@@ -17,7 +17,6 @@ type HttpMetrics struct {
 
 func NewHttp(reg prometheus.Registerer) *HttpMetrics {
 	m := &HttpMetrics{
-		// http
 		httpRequests: prometheus.NewCounterVec(
 			prometheus.CounterOpts{
 				Name: "http_requests_total",

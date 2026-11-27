@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"filmmash/internal/view"
 	"fmt"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 	"net/http"
 	"time"
@@ -25,33 +26,27 @@ type Leader struct {
 	Games int
 }
 type AccountView struct {
-	Title       string
-	Days        []ArchiveDay
-	Leaders     []Leader
-	Streak      int
-	Date        string
-	Leaderboard bool
+	Title   string
+	Leaders []Leader
+	Date    string
 }
 
-func (h *Handler) History(w http.ResponseWriter, r *http.Request) {
-	session, ok := h.requireAccount(w, r)
-	if !ok {
-		return
-	}
+// GetUserHistory returns the account's days (newest first) and current streak,
+// and adopts this device's anonymous plays into the account, as player does.
+func (h *Handler) GetUserHistory(w http.ResponseWriter, r *http.Request, userID uuid.UUID) ([]ArchiveDay, int, error) {
 	if _, _, err := h.player(w, r); err != nil {
-		http.Error(w, "Could not load history", 500)
-		return
+		return nil, 0, err
 	}
-	rows, err := h.service.repo.pool.Query(r.Context(), `SELECT g.valid_at,COALESCE(p.score,0),COALESCE(p.finished,false),p.id IS NOT NULL,COALESCE(p.progress,'{}'::jsonb),p.finished_at
+	ctx := r.Context()
+	rows, err := h.service.repo.pool.Query(ctx, `SELECT g.valid_at,COALESCE(p.score,0),COALESCE(p.finished,false),p.id IS NOT NULL,COALESCE(p.progress,'{}'::jsonb),p.finished_at
  FROM games g LEFT JOIN freeze_frame_plays p ON p.game_id=g.id AND p.user_id=$1
  WHERE g.active AND g.valid_at <= $2
- ORDER BY g.valid_at DESC`, session.UserID, gameDay(time.Now()))
+ ORDER BY g.valid_at DESC`, userID, gameDay(time.Now()))
 	if err != nil {
-		http.Error(w, "Could not load history", 500)
-		return
+		return nil, 0, err
 	}
 	defer rows.Close()
-	v := AccountView{Title: "Your screenings"}
+	var days []ArchiveDay
 	eligible := map[string]bool{}
 	for rows.Next() {
 		var d pgtype.Date
@@ -59,35 +54,34 @@ func (h *Handler) History(w http.ResponseWriter, r *http.Request) {
 		var data []byte
 		var finishedAt *time.Time
 		if err = rows.Scan(&d, &day.Score, &day.Finished, &day.Started, &data, &finishedAt); err != nil {
-			http.Error(w, "Could not load history", 500)
-			return
+			return nil, 0, err
 		}
 		day.Date = d.Time.Format("2006-01-02")
 		var progress PlayProgress
 		if err = json.Unmarshal(data, &progress); err != nil {
-			http.Error(w, "Could not load history", 500)
-			return
+			return nil, 0, err
 		}
 		day.Outcomes = progress.Outcomes
-		v.Days = append(v.Days, day)
+		days = append(days, day)
 		if day.Finished && finishedAt != nil && gameDay(*finishedAt).Equal(d.Time) {
 			eligible[day.Date] = true
 		}
 	}
-	if rows.Err() != nil {
-		http.Error(w, "Could not load history", 500)
-		return
+	if err = rows.Err(); err != nil {
+		return nil, 0, err
 	}
+	streak := 0
 	day := gameDay(time.Now())
 	if !eligible[day.Format("2006-01-02")] {
 		day = day.AddDate(0, 0, -1)
 	}
 	for eligible[day.Format("2006-01-02")] {
-		v.Streak++
+		streak++
 		day = day.AddDate(0, 0, -1)
 	}
-	h.renderAccount(w, r, v)
+	return days, streak, nil
 }
+
 func (h *Handler) Leaderboard(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.requireAccount(w, r); !ok {
 		return
@@ -102,7 +96,7 @@ func (h *Handler) Leaderboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rows.Close()
-	v := AccountView{Title: "Today's leaderboard", Date: date.Format("2006-01-02"), Leaderboard: true}
+	v := AccountView{Title: "Today's leaderboard", Date: date.Format("2006-01-02")}
 	if overall {
 		v.Title = "Overall leaderboard"
 	}
