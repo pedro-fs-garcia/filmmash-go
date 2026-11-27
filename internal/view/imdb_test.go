@@ -12,14 +12,17 @@ func TestIMDBLinkOnlyWhenStored(t *testing.T) {
 	for _, test := range []struct{ cache, name string }{{"filmPage", "base"}, {"filmModal", "filmModal"}} {
 		for _, id := range []string{"tt1234567", ""} {
 			var out bytes.Buffer
-			if err := view.TemplateCache[test.cache].ExecuteTemplate(&out, test.name, film.Film{Title: "Fixture", ImdbId: id}); err != nil {
+			fixture := film.Film{Title: "Fixture", ImdbId: id}
+			if err := view.TemplateCache[test.cache].ExecuteTemplate(&out, test.name, fixture); err != nil {
 				t.Fatal(err)
 			}
 			present := strings.Contains(out.String(), "https://www.imdb.com/title/")
 			if present != (id != "") {
 				t.Fatalf("%s: empty IMDB link condition failed", test.cache)
 			}
-			if present && (!strings.Contains(out.String(), `target="_blank"`) || !strings.Contains(out.String(), `rel="noopener noreferrer"`)) {
+			safeLink := strings.Contains(out.String(), `target="_blank"`) &&
+				strings.Contains(out.String(), `rel="noopener noreferrer"`)
+			if present && !safeLink {
 				t.Fatal("external link protections missing")
 			}
 		}

@@ -7,7 +7,6 @@ import (
 	"filmmash/internal/database/dbgen"
 	"filmmash/internal/tmdb"
 	"flag"
-	"fmt"
 	"log"
 	"net/url"
 	"os"
@@ -21,7 +20,12 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	cfg := config.Load()
-	dsn := &url.URL{Scheme: "postgres", User: url.UserPassword(cfg.PostgresUser, cfg.PostgresPassword), Host: cfg.PostgresHost + ":" + cfg.PostgresPort, Path: cfg.PgDbName}
+	dsn := &url.URL{
+		Scheme: "postgres",
+		User:   url.UserPassword(cfg.PostgresUser, cfg.PostgresPassword),
+		Host:   cfg.PostgresHost + ":" + cfg.PostgresPort,
+		Path:   cfg.PgDbName,
+	}
 	q := dsn.Query()
 	q.Set("sslmode", cfg.PostgresSSLMode)
 	dsn.RawQuery = q.Encode()
@@ -58,6 +62,6 @@ func main() {
 		}
 	}
 	if failures > 0 {
-		log.Fatal(fmt.Sprintf("%d films failed; rerun to retry", failures))
+		log.Fatalf("%d films failed; rerun to retry", failures)
 	}
 }

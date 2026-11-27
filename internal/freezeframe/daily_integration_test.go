@@ -40,25 +40,36 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 	g := Game{ValidAt: gameDay(time.Now())}
 	for i := 0; i < 5; i++ {
 		id := 990000 + i
-		f := film.Film{Id: id, Title: fmt.Sprintf("Fixture film %d", i), Year: 2000 + i, Director: film.Director{Id: id, Name: "Fixture director"}}
+		f := film.Film{
+			Id: id, Title: fmt.Sprintf("Fixture film %d", i), Year: 2000 + i,
+			Director: film.Director{Id: id, Name: "Fixture director"},
+		}
 		if err = film.NewRepository(pool).InsertFilm(ctx, &f); err != nil {
 			t.Fatal(err)
 		}
 	}
 	defer func() {
-		pool.Exec(ctx, `DELETE FROM freeze_frame_plays WHERE game_id IN(SELECT id FROM games WHERE id=$1 OR valid_at=$2 OR valid_at=$3)`, g.ID, g.ValidAt.AddDate(0, 0, -1), g.ValidAt.AddDate(0, 0, 1))
-		pool.Exec(ctx, `DELETE FROM reel_frames WHERE reel_id IN(SELECT id FROM reels WHERE film_id BETWEEN 990000 AND 990004)`)
-		pool.Exec(ctx, `DELETE FROM reel_alternatives WHERE reel_id IN(SELECT id FROM reels WHERE film_id BETWEEN 990000 AND 990004)`)
-		pool.Exec(ctx, `DELETE FROM reels WHERE film_id BETWEEN 990000 AND 990004`)
-		pool.Exec(ctx, `DELETE FROM games WHERE id=$1 OR valid_at=$2 OR valid_at=$3`, g.ID, g.ValidAt.AddDate(0, 0, -1), g.ValidAt.AddDate(0, 0, 1))
-		pool.Exec(ctx, `DELETE FROM frames WHERE film_id BETWEEN 990000 AND 990004`)
-		pool.Exec(ctx, `DELETE FROM films WHERE id BETWEEN 990000 AND 990004`)
-		pool.Exec(ctx, `DELETE FROM directors WHERE id BETWEEN 990000 AND 990004`)
+		yesterday, tomorrow := g.ValidAt.AddDate(0, 0, -1), g.ValidAt.AddDate(0, 0, 1)
+		fixtureReels := `(SELECT id FROM reels WHERE film_id BETWEEN 990000 AND 990004)`
+		_, _ = pool.Exec(ctx, `DELETE FROM freeze_frame_plays WHERE game_id IN
+			(SELECT id FROM games WHERE id=$1 OR valid_at=$2 OR valid_at=$3)`, g.ID, yesterday, tomorrow)
+		_, _ = pool.Exec(ctx, `DELETE FROM reel_frames WHERE reel_id IN `+fixtureReels)
+		_, _ = pool.Exec(ctx, `DELETE FROM reel_alternatives WHERE reel_id IN `+fixtureReels)
+		_, _ = pool.Exec(ctx, `DELETE FROM reels WHERE film_id BETWEEN 990000 AND 990004`)
+		_, _ = pool.Exec(ctx, `DELETE FROM games WHERE id=$1 OR valid_at=$2 OR valid_at=$3`,
+			g.ID, yesterday, tomorrow)
+		_, _ = pool.Exec(ctx, `DELETE FROM frames WHERE film_id BETWEEN 990000 AND 990004`)
+		_, _ = pool.Exec(ctx, `DELETE FROM films WHERE id BETWEEN 990000 AND 990004`)
+		_, _ = pool.Exec(ctx, `DELETE FROM directors WHERE id BETWEEN 990000 AND 990004`)
 	}()
 	for i := 0; i < 5; i++ {
 		r := Reel{Seq: int16(i + 1), Film: film.Film{Id: 990000 + i, Title: fmt.Sprintf("Fixture film %d", i)}}
 		for j := 0; j < 4; j++ {
-			r.ReelFrames = append(r.ReelFrames, ReelFrame{Seq: int16(j + 1), Difficulty: int16(10 - j*2), Frame: Frame{FilmID: int32(r.Film.Id), ImagePath: fmt.Sprintf("/test%d%d.jpg", i, j)}})
+			r.ReelFrames = append(r.ReelFrames, ReelFrame{
+				Seq:        int16(j + 1),
+				Difficulty: int16(10 - j*2),
+				Frame:      Frame{FilmID: int32(r.Film.Id), ImagePath: fmt.Sprintf("/test%d%d.jpg", i, j)},
+			})
 		}
 		for j := 0; j < 5; j++ {
 			r.Alternatives = append(r.Alternatives, Alternative{Seq: int16(j + 1), Film: film.Film{Id: 990000 + j}})
@@ -74,7 +85,8 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, e := service.withPlay(ctx, g, "guest:concurrency-test", nil, func(p *Play) error { return applyTake(p, g, g.Reels[0].ID, g.Reels[0].Alternatives[0].ID, 1) })
+			take := func(p *Play) error { return applyTake(p, g, g.Reels[0].ID, g.Reels[0].Alternatives[0].ID, 1) }
+			_, e := service.withPlay(ctx, g, "guest:concurrency-test", nil, take)
 			results <- e
 		}()
 	}
@@ -96,7 +108,7 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 	mux.HandleFunc("/ui/freezeframe/", authService.SessionMiddleware(h.GetRound))
 	mux.HandleFunc("/ui/freezeframe/submit_answer", authService.SessionMiddleware(h.SubmitAnswer))
 	mux.HandleFunc("/ui/freezeframe/next", authService.SessionMiddleware(h.NextRound))
-	mux.Handle("/ui/history", authService.SessionCtx(auth.RequireAccount(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	historyStub := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		session, _ := auth.SessionFromContext(r.Context())
 		var deviceToken *uuid.UUID
 		if token, ok := GetDeviceToken(r); ok {
@@ -111,9 +123,11 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 		if len(days) > 0 {
 			score = days[0].Score
 		}
-		fmt.Fprintf(w, "score=%d streak=%d", score, streak)
-	}))))
-	mux.Handle("/ui/freezeframe/leaderboard", authService.SessionCtx(auth.RequireAccount(http.HandlerFunc(h.Leaderboard))))
+		_, _ = fmt.Fprintf(w, "score=%d streak=%d", score, streak)
+	})
+	mux.Handle("/ui/history", authService.SessionCtx(auth.RequireAccount(historyStub)))
+	leaderboard := auth.RequireAccount(http.HandlerFunc(h.Leaderboard))
+	mux.Handle("/ui/freezeframe/leaderboard", authService.SessionCtx(leaderboard))
 	admin := chi.NewRouter()
 	admin.Use(authService.SessionCtx, auth.RequiresRole("admin"))
 	admin.Get("/admin/freezeframe", h.CurationPage)
@@ -170,8 +184,12 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 			if j == i {
 				continue
 			}
-			last = url.Values{"reel_id": {strconv.Itoa(int(r.ID))}, "alternative_id": {strconv.Itoa(int(a.ID))}, "take": {strconv.Itoa(take)}}
-			html = post("/ui/freezeframe/submit_answer", last)
+			last = url.Values{
+				"reel_id":        {strconv.Itoa(int(r.ID))},
+				"alternative_id": {strconv.Itoa(int(a.ID))},
+				"take":           {strconv.Itoa(take)},
+			}
+			post("/ui/freezeframe/submit_answer", last)
 			failures--
 			take++
 			if take <= 4 {
@@ -186,7 +204,11 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 			}
 		}
 		if i < 4 {
-			last = url.Values{"reel_id": {strconv.Itoa(int(r.ID))}, "alternative_id": {strconv.Itoa(int(r.Alternatives[i].ID))}, "take": {strconv.Itoa(take)}}
+			last = url.Values{
+				"reel_id":        {strconv.Itoa(int(r.ID))},
+				"alternative_id": {strconv.Itoa(int(r.Alternatives[i].ID))},
+				"take":           {strconv.Itoa(take)},
+			}
 			html = post("/ui/freezeframe/submit_answer", last)
 			if !strings.Contains(html, "You got it.") {
 				t.Fatal("correct outcome absent")
@@ -209,11 +231,12 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() {
-		pool.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, userID)
-		pool.Exec(ctx, `DELETE FROM freeze_frame_plays WHERE user_id=$1`, userID)
-		pool.Exec(ctx, `DELETE FROM users WHERE id=$1`, userID)
+		_, _ = pool.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, userID)
+		_, _ = pool.Exec(ctx, `DELETE FROM freeze_frame_plays WHERE user_id=$1`, userID)
+		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id=$1`, userID)
 	}()
-	_, err = pool.Exec(ctx, `INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '1 day')`, auth.Sha256Hash(token), userID)
+	_, err = pool.Exec(ctx, `INSERT INTO sessions(token_hash,user_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '1 day')`,
+		auth.Sha256Hash(token), userID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +270,12 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 		t.Fatal("missed day not playable")
 	}
 	for i, r := range past.Reels {
-		values := url.Values{"date": {day}, "reel_id": {strconv.Itoa(int(r.ID))}, "alternative_id": {strconv.Itoa(int(r.Alternatives[i].ID))}, "take": {"1"}}
+		values := url.Values{
+			"date":           {day},
+			"reel_id":        {strconv.Itoa(int(r.ID))},
+			"alternative_id": {strconv.Itoa(int(r.Alternatives[i].ID))},
+			"take":           {"1"},
+		}
 		html = post("/ui/freezeframe/submit_answer", values)
 		if i < 4 {
 			html = post("/ui/freezeframe/next", url.Values{"date": {day}})
@@ -291,7 +319,7 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 	}
 	tmdbServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"backdrops":[{"file_path":"/newfixture.jpg","width":1280,"height":720}]}`))
+		_, _ = w.Write([]byte(`{"backdrops":[{"file_path":"/newfixture.jpg","width":1280,"height":720}]}`))
 	}))
 	defer tmdbServer.Close()
 	service.tmdbClient = tmdb.NewClient(tmdbServer.URL, "test")
@@ -312,7 +340,9 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 		t.Fatal("curated film not ready")
 	}
 	var first string
-	if err = pool.QueryRow(ctx, `SELECT image_path FROM frames WHERE film_id=990000 AND approved AND curated_order=1`).Scan(&first); err != nil || first != g.Reels[0].ReelFrames[3].Frame.ImagePath {
+	err = pool.QueryRow(ctx, `SELECT image_path FROM frames
+		WHERE film_id=990000 AND approved AND curated_order=1`).Scan(&first)
+	if err != nil || first != g.Reels[0].ReelFrames[3].Frame.ImagePath {
 		t.Fatal("curation order not saved")
 	}
 	future := g.ValidAt.AddDate(0, 0, 1).Format("2006-01-02")

@@ -20,10 +20,15 @@ func rulesGame() Game {
 			if j == 4 {
 				id = 100 + i
 			}
-			r.Alternatives = append(r.Alternatives, Alternative{ID: int32(i*10 + j + 1), Seq: int16(j + 1), Film: film.Film{Id: id, Title: "Option"}})
+			r.Alternatives = append(r.Alternatives, Alternative{
+				ID:   int32(i*10 + j + 1),
+				Seq:  int16(j + 1),
+				Film: film.Film{Id: id, Title: "Option"},
+			})
 		}
 		for j := 0; j < 4; j++ {
-			r.ReelFrames = append(r.ReelFrames, ReelFrame{Frame: Frame{ImagePath: "/frame" + string(rune('a'+j)) + ".jpg"}})
+			path := "/frame" + string(rune('a'+j)) + ".jpg"
+			r.ReelFrames = append(r.ReelFrames, ReelFrame{Frame: Frame{ImagePath: path}})
 		}
 		g.Reels = append(g.Reels, r)
 	}
@@ -99,17 +104,27 @@ func TestResumeAndNoAnswerLeak(t *testing.T) {
 		t.Fatal("take not resumed")
 	}
 	var b bytes.Buffer
-	if err := view.FreezeFrameDaily.ExecuteTemplate(&b, "base", roundView(g, Play{}, false, "https://example.com")); err != nil {
+	fresh := roundView(g, Play{}, false, "https://example.com")
+	if err := view.FreezeFrameDaily.ExecuteTemplate(&b, "base", fresh); err != nil {
 		t.Fatal(err)
 	}
 	html := b.String()
-	if strings.Contains(html, "Secret film") || strings.Contains(html, "frameb.jpg") || strings.Contains(html, "Reveal Next Frame") {
+	leaks := strings.Contains(html, "Secret film") || strings.Contains(html, "frameb.jpg")
+	if leaks || strings.Contains(html, "Reveal Next Frame") {
 		t.Fatal("unrevealed answer/frame leaked")
 	}
 	if strings.Count(html, `name="alternative_id"`) != 5 {
 		t.Fatal("must show five options")
 	}
-	for _, v := range []RoundView{roundView(g, p, false, "https://example.com"), roundView(g, Play{Finished: true, Score: 1000, Progress: PlayProgress{Outcomes: []Outcome{{Reel: 1, Film: "Secret film", Correct: true, Takes: 1, Points: 200}}}}, true, "https://example.com"), {Error: "Unavailable"}} {
+	finished := Play{Finished: true, Score: 1000, Progress: PlayProgress{Outcomes: []Outcome{
+		{Reel: 1, Film: "Secret film", Correct: true, Takes: 1, Points: 200},
+	}}}
+	views := []RoundView{
+		roundView(g, p, false, "https://example.com"),
+		roundView(g, finished, true, "https://example.com"),
+		{Error: "Unavailable"},
+	}
+	for _, v := range views {
 		b.Reset()
 		if err := view.FreezeFrameDaily.ExecuteTemplate(&b, "base", v); err != nil {
 			t.Fatal(err)

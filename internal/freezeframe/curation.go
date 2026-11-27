@@ -92,6 +92,8 @@ type ScheduleView struct {
 	Error      string
 }
 
+var notInCatalogueURL = "/admin/freezeframe?" + url.Values{"error": {"That film is not in the catalogue."}}.Encode()
+
 func parseFilmID(r *http.Request) (int32, error) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "film_id"), 10, 32)
 	if err != nil {
@@ -150,7 +152,8 @@ func (h *Handler) SearchCurationFilms(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var buf bytes.Buffer
-	if err = view.FreezeFrameCuration.ExecuteTemplate(&buf, "ffCurationResults", CurationResultsView{Search: search, Films: films}); err != nil {
+	results := CurationResultsView{Search: search, Films: films}
+	if err = view.FreezeFrameCuration.ExecuteTemplate(&buf, "ffCurationResults", results); err != nil {
 		log.ErrorContext(ctx, "rendering search results", slog.String("error", err.Error()))
 		http.Error(w, "Could not display results", http.StatusInternalServerError)
 		return
@@ -178,7 +181,7 @@ func (h *Handler) FilmCurationPage(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, ErrUnknownFilm) {
 			log.WarnContext(ctx, "unknown film", slog.String("error", err.Error()))
-			http.Redirect(w, r, "/admin/freezeframe?"+url.Values{"error": {"That film is not in the catalogue."}}.Encode(), http.StatusSeeOther)
+			http.Redirect(w, r, notInCatalogueURL, http.StatusSeeOther)
 			return
 		}
 		log.ErrorContext(ctx, "loading film curation", slog.String("error", err.Error()))
@@ -239,17 +242,19 @@ func (h *Handler) ImportBackdrops(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, ErrInvalidFilmID), errors.Is(err, ErrUnknownFilm):
 			log.WarnContext(ctx, "film not in catalogue", slog.String("error", err.Error()))
-			http.Redirect(w, r, "/admin/freezeframe?"+url.Values{"error": {"That film is not in the catalogue."}}.Encode(), http.StatusSeeOther)
+			http.Redirect(w, r, notInCatalogueURL, http.StatusSeeOther)
 		case errors.Is(err, ErrTMDBUnavailable):
 			log.ErrorContext(ctx, "fetching backdrops from tmdb", slog.String("error", err.Error()))
-			http.Redirect(w, r, filmPage+"?"+url.Values{"error": {"TMDB could not provide stills. Please try again."}}.Encode(), http.StatusSeeOther)
+			retry := url.Values{"error": {"TMDB could not provide stills. Please try again."}}
+			http.Redirect(w, r, filmPage+"?"+retry.Encode(), http.StatusSeeOther)
 		default:
 			log.ErrorContext(ctx, "importing frames", slog.String("error", err.Error()))
 			http.Error(w, "Could not import stills", http.StatusInternalServerError)
 		}
 		return
 	}
-	http.Redirect(w, r, filmPage+"?"+url.Values{"message": {"Stills imported from TMDB."}}.Encode(), http.StatusSeeOther)
+	imported := url.Values{"message": {"Stills imported from TMDB."}}
+	http.Redirect(w, r, filmPage+"?"+imported.Encode(), http.StatusSeeOther)
 }
 
 type SaveCurationRequest struct {
@@ -315,7 +320,7 @@ func (h *Handler) SaveCuration(w http.ResponseWriter, r *http.Request) {
 			message = "One of the stills does not belong to this film. Reload the page and try again."
 		case errors.Is(err, ErrUnknownFilm):
 			log.WarnContext(ctx, "unknown film", slog.String("error", err.Error()))
-			http.Redirect(w, r, "/admin/freezeframe?"+url.Values{"error": {"That film is not in the catalogue."}}.Encode(), http.StatusSeeOther)
+			http.Redirect(w, r, notInCatalogueURL, http.StatusSeeOther)
 			return
 		default:
 			log.ErrorContext(ctx, "saving curation", slog.String("error", err.Error()))
@@ -425,7 +430,8 @@ func (h *Handler) ScheduleGame(w http.ResponseWriter, r *http.Request) {
 	body, err := GetScheduleGameRequest(r)
 	if err != nil {
 		log.WarnContext(ctx, "invalid schedule request", slog.String("error", err.Error()))
-		http.Redirect(w, r, "/admin/freezeframe/schedule?"+url.Values{"error": {fmt.Sprintf("Choose a day and %d films.", ReelsPerGame)}}.Encode(), http.StatusSeeOther)
+		retry := url.Values{"error": {fmt.Sprintf("Choose a day and %d films.", ReelsPerGame)}}
+		http.Redirect(w, r, "/admin/freezeframe/schedule?"+retry.Encode(), http.StatusSeeOther)
 		return
 	}
 	dayPage := url.Values{"date": {body.Date.Format(time.DateOnly)}}

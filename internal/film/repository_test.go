@@ -23,11 +23,14 @@ func TestStoredIMDBRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	ctx = database.InjectTx(ctx, tx)
 	repo := film.NewRepository(testPool)
 	for i, imdb := range []string{"tt1234567", ""} {
-		f := film.Film{Id: 989900 + i, ImdbId: imdb, Title: "IMDB fixture", Year: 2000, Director: film.Director{Id: 989900 + i, Name: "IMDB director"}}
+		f := film.Film{
+			Id: 989900 + i, ImdbId: imdb, Title: "IMDB fixture", Year: 2000,
+			Director: film.Director{Id: 989900 + i, Name: "IMDB director"},
+		}
 		if err = repo.InsertFilm(ctx, &f); err != nil {
 			t.Fatal(err)
 		}

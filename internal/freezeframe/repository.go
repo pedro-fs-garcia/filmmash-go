@@ -342,7 +342,11 @@ func (r *repository) ListFilmFrames(ctx context.Context, filmID int32) ([]Curate
 }
 
 func (r *repository) AdoptGuestPlays(ctx context.Context, userKey string, userID uuid.UUID, guestKey string) error {
-	err := r.queries(ctx).AdoptGuestPlays(ctx, dbgen.AdoptGuestPlaysParams{UserKey: userKey, UserID: userID, GuestKey: guestKey})
+	err := r.queries(ctx).AdoptGuestPlays(ctx, dbgen.AdoptGuestPlaysParams{
+		UserKey:  userKey,
+		UserID:   userID,
+		GuestKey: guestKey,
+	})
 	if err != nil {
 		return database.ParseDBError("adopting guest plays", err)
 	}
@@ -374,7 +378,12 @@ func (r *repository) UpdatePlay(ctx context.Context, p Play) error {
 	if err != nil {
 		return fmt.Errorf("encoding play progress (id: %s): %w", p.ID, err)
 	}
-	err = r.queries(ctx).UpdatePlay(ctx, dbgen.UpdatePlayParams{ID: p.ID, Progress: progress, Score: int32(p.Score), Finished: p.Finished})
+	err = r.queries(ctx).UpdatePlay(ctx, dbgen.UpdatePlayParams{
+		ID:       p.ID,
+		Progress: progress,
+		Score:    int32(p.Score),
+		Finished: p.Finished,
+	})
 	if err != nil {
 		return database.ParseDBError(fmt.Sprintf("updating play (id: %s)", p.ID), err)
 	}

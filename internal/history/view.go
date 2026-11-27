@@ -59,7 +59,8 @@ func buildView(votes []vote.MatchupResult, days []freezeframe.ArchiveDay, streak
 			if i < len(d.Outcomes) {
 				o := d.Outcomes[i]
 				if o.Correct {
-					slot = ReelSlot{State: "hit", Title: fmt.Sprintf("Reel %d · %s · %d pts in %d takes", o.Reel, o.Film, o.Points, o.Takes)}
+					title := fmt.Sprintf("Reel %d · %s · %d pts in %d takes", o.Reel, o.Film, o.Points, o.Takes)
+					slot = ReelSlot{State: "hit", Title: title}
 				} else {
 					slot = ReelSlot{State: "miss", Title: fmt.Sprintf("Reel %d · %s · unsolved", o.Reel, o.Film)}
 				}

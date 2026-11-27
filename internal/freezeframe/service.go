@@ -29,7 +29,13 @@ type Service struct {
 
 var tmdbImagePath = regexp.MustCompile(`^/[A-Za-z0-9]+\.(jpg|png|webp)$`)
 
-func NewService(logger *slog.Logger, repo *repository, txManager *database.TxManager, tmdbClient *tmdb.Client, filmService *film.Service) *Service {
+func NewService(
+	logger *slog.Logger,
+	repo *repository,
+	txManager *database.TxManager,
+	tmdbClient *tmdb.Client,
+	filmService *film.Service,
+) *Service {
 	return &Service{
 		logger:      logger,
 		repo:        repo,
@@ -217,7 +223,11 @@ func (s *Service) ScheduleGame(ctx context.Context, date time.Time, filmIDs []in
 			return Game{}, fmt.Errorf("getting frames for film %d: %w", id, err)
 		}
 		for _, f := range frames {
-			reel.ReelFrames = append(reel.ReelFrames, ReelFrame{Seq: f.CuratedOrder, Difficulty: reelFrameDifficulty(f.CuratedOrder), Frame: f})
+			reel.ReelFrames = append(reel.ReelFrames, ReelFrame{
+				Seq:        f.CuratedOrder,
+				Difficulty: reelFrameDifficulty(f.CuratedOrder),
+				Frame:      f,
+			})
 		}
 
 		contemporaries, err := s.filmService.SelectRandomContemporaryFilms(ctx, OptionsPerReel-1, id)
@@ -426,7 +436,9 @@ func (s *Service) GetPlay(ctx context.Context, g Game, playerKey string, userID 
 	return s.withPlay(ctx, g, playerKey, userID, nil)
 }
 
-func (s *Service) SubmitTake(ctx context.Context, g Game, playerKey string, userID *uuid.UUID, reelID, alternativeID int32, take int) (Play, error) {
+func (s *Service) SubmitTake(
+	ctx context.Context, g Game, playerKey string, userID *uuid.UUID, reelID, alternativeID int32, take int,
+) (Play, error) {
 	return s.changePlay(ctx, g, playerKey, userID, func(p *Play) error {
 		return applyTake(p, g, reelID, alternativeID, take)
 	})
@@ -445,7 +457,9 @@ func (s *Service) AdvanceReel(ctx context.Context, g Game, playerKey string, use
 }
 
 // A stale change returns the play as it currently is.
-func (s *Service) changePlay(ctx context.Context, g Game, playerKey string, userID *uuid.UUID, change func(*Play) error) (Play, error) {
+func (s *Service) changePlay(
+	ctx context.Context, g Game, playerKey string, userID *uuid.UUID, change func(*Play) error,
+) (Play, error) {
 	p, err := s.withPlay(ctx, g, playerKey, userID, change)
 	if errors.Is(err, errStaleTake) {
 		return s.withPlay(ctx, g, playerKey, userID, nil)
@@ -453,7 +467,9 @@ func (s *Service) changePlay(ctx context.Context, g Game, playerKey string, user
 	return p, err
 }
 
-func (s *Service) withPlay(ctx context.Context, g Game, playerKey string, userID *uuid.UUID, change func(*Play) error) (Play, error) {
+func (s *Service) withPlay(
+	ctx context.Context, g Game, playerKey string, userID *uuid.UUID, change func(*Play) error,
+) (Play, error) {
 	var p Play
 	err := s.txManager.ExecTx(ctx, func(txCtx context.Context) error {
 		if err := s.repo.EnsurePlay(txCtx, g.ID, playerKey, userID); err != nil {
@@ -476,7 +492,9 @@ func (s *Service) withPlay(ctx context.Context, g Game, playerKey string, userID
 
 // GetUserHistory returns the account's days (newest first) and current streak.
 // With a device token, the device's guest plays are adopted into the account first.
-func (s *Service) GetUserHistory(ctx context.Context, userID uuid.UUID, deviceToken *uuid.UUID) ([]ArchiveDay, int, error) {
+func (s *Service) GetUserHistory(
+	ctx context.Context, userID uuid.UUID, deviceToken *uuid.UUID,
+) ([]ArchiveDay, int, error) {
 	if deviceToken != nil {
 		if _, err := s.ResolvePlayer(ctx, *deviceToken, &userID); err != nil {
 			return nil, 0, err

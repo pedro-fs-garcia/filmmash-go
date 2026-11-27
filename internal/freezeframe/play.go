@@ -86,7 +86,13 @@ func applyTake(p *Play, g Game, reelID, alternativeID int32, take int) error {
 			points = MaxReelPoints - TakePenalty*(len(p.Progress.Guesses)-1)
 		}
 		p.Score += points
-		p.Progress.Outcomes = append(p.Progress.Outcomes, Outcome{Reel: p.Progress.Current + 1, Film: reel.Film.Title, Correct: correct, Takes: len(p.Progress.Guesses), Points: points})
+		p.Progress.Outcomes = append(p.Progress.Outcomes, Outcome{
+			Reel:    p.Progress.Current + 1,
+			Film:    reel.Film.Title,
+			Correct: correct,
+			Takes:   len(p.Progress.Guesses),
+			Points:  points,
+		})
 		p.Progress.Pending = true
 		p.Finished = p.Progress.Current == len(g.Reels)-1
 	}
@@ -147,7 +153,18 @@ func (v RoundView) FinalQuip() string {
 }
 
 func roundView(g Game, p Play, signedIn bool, baseURL string) RoundView {
-	v := RoundView{Date: g.ValidAt.Format("2006-01-02"), GameID: g.ID, Reel: p.Progress.Current + 1, Take: len(p.Progress.Guesses) + 1, Score: p.Score, Outcomes: p.Progress.Outcomes, Finished: p.Finished, Pending: p.Progress.Pending, SignedIn: signedIn, NextAt: gameDay(time.Now()).AddDate(0, 0, 1).Unix()}
+	v := RoundView{
+		Date:     g.ValidAt.Format("2006-01-02"),
+		GameID:   g.ID,
+		Reel:     p.Progress.Current + 1,
+		Take:     len(p.Progress.Guesses) + 1,
+		Score:    p.Score,
+		Outcomes: p.Progress.Outcomes,
+		Finished: p.Finished,
+		Pending:  p.Progress.Pending,
+		SignedIn: signedIn,
+		NextAt:   gameDay(time.Now()).AddDate(0, 0, 1).Unix(),
+	}
 	if p.Progress.Pending && len(p.Progress.Outcomes) > 0 {
 		v.Outcome = &p.Progress.Outcomes[len(p.Progress.Outcomes)-1]
 	}

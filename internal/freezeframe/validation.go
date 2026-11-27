@@ -19,7 +19,9 @@ func (f *Frame) Validate() error {
 func (a *Alternative) Validate() error {
 	var errs []error
 	if a.Seq < 1 || a.Seq > OptionsPerReel {
-		errs = append(errs, &Violation{"seq", ErrOutOfRange, fmt.Sprintf("must be between 1 and %d, got %d", OptionsPerReel, a.Seq)})
+		errs = append(errs, &Violation{"seq", ErrOutOfRange,
+			fmt.Sprintf("must be between 1 and %d, got %d", OptionsPerReel, a.Seq),
+		})
 	}
 	if a.Film.Id == 0 {
 		errs = append(errs, &Violation{"film.id", ErrRequired, "film.id must be set"})
@@ -33,7 +35,9 @@ func (a *Alternative) Validate() error {
 func (rf *ReelFrame) Validate() error {
 	var errs []error
 	if rf.Seq > FramesPerReel || rf.Seq < 1 {
-		errs = append(errs, &Violation{"seq", ErrOutOfRange, fmt.Sprintf("must be between 1 and %d, got %d", FramesPerReel, rf.Seq)})
+		errs = append(errs, &Violation{"seq", ErrOutOfRange,
+			fmt.Sprintf("must be between 1 and %d, got %d", FramesPerReel, rf.Seq),
+		})
 	}
 	if rf.Difficulty > MaxDifficulty || rf.Difficulty < 1 {
 		errs = append(errs, &Violation{
