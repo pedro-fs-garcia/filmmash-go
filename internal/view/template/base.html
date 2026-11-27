@@ -980,14 +980,8 @@
         .ff-table { width: 100%; border-collapse: collapse; }
         .ff-table td, .ff-table th { padding: 0.8rem 0.5rem; border-bottom: 1px solid var(--line); text-align: left; }
         .ff-table th { color: var(--gold); }
-        .ff-archive, .ff-curation-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,280px),1fr)); gap: 1rem; }
+        .ff-archive { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,280px),1fr)); gap: 1rem; }
         .ff-archive-day { padding: 1.5rem; border: 1px solid var(--line); background: var(--noir-panel); }
-        .ff-admin-form { display: flex; flex-direction: column; gap: 1rem; margin: 1.5rem 0; }
-        .ff-admin-form label { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
-        .ff-admin-form input, .ff-admin-form select { font: inherit; padding: 0.75rem; background: var(--noir-panel); color: var(--ivory); border: 1px solid var(--line); max-width: 100%; }
-        .ff-curation-frame { margin: 0; padding: 0.75rem; border: 1px solid var(--line); }
-        .ff-curation-frame img { width: 100%; aspect-ratio: 16/9; object-fit: contain; }
-        .ff-curation-frame figcaption { margin-top: 0.75rem; }
         .ff-results-link { font: inherit; cursor: pointer; }
         .ff-results {
             max-width: 720px;
@@ -1291,6 +1285,301 @@
             .ff-body {
                 grid-template-columns: minmax(0, 1fr);
             }
+        }
+
+        #ff-round { scroll-margin-top: calc(var(--topbar-h) + 0.75rem); }
+
+        /* Phones: the still and all five options fit on one screen. */
+        @media (max-width: 640px) {
+            .freeze-frame { margin-top: 0.25rem; }
+            .ff-head {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 0.4rem;
+                padding-bottom: 0.6rem;
+            }
+            .ff-reel { font-size: 0.65rem; letter-spacing: 0.12em; text-align: center; }
+            .ff-head .ff-game-nav { gap: 1.25rem; font-size: 0.8rem; }
+            .ff-take { margin: 0.6rem 0 0; font-size: 0.8rem; }
+            .ff-body { gap: 0.75rem; margin-top: 0.6rem; }
+            .ff-frame {
+                aspect-ratio: auto;
+                padding: 0;
+                background: none;
+                outline: 0;
+                box-shadow: none;
+            }
+            .ff-frame::before, .ff-frame::after, .ff-marks { display: none; }
+            .ff-still {
+                display: block;
+                width: 100%;
+                height: auto;
+                max-height: none;
+                aspect-ratio: 16 / 9;
+                object-fit: cover;
+            }
+            .ff-question {
+                position: absolute;
+                width: 1px;
+                height: 1px;
+                margin: 0;
+                padding: 0;
+                overflow: hidden;
+                clip-path: inset(50%);
+                white-space: nowrap;
+                border: 0;
+            }
+            .ff-take-feedback { margin: 0 0 0.5rem; font-size: 0.8rem; }
+            .ff-options { gap: 0.45rem; }
+            .ff-option {
+                gap: 0.75rem;
+                min-height: 44px;
+                padding: 0.45rem 0.6rem;
+                font-size: 0.9rem;
+                letter-spacing: 0;
+                text-transform: none;
+            }
+            .ff-key { width: 1.7rem; height: 1.7rem; font-size: 0.8rem; }
+            .ff-attribution { margin-top: 1rem; font-size: 0.7rem; }
+        }
+
+        /* ================= Freeze Frame admin ==================== */
+        .ff-admin {
+            max-width: min(95vw, 1180px);
+            margin: clamp(1.25rem, 4vh, 2.5rem) auto 0;
+        }
+        .ff-admin-head { text-align: center; margin-bottom: 1.75rem; }
+        .ff-admin-eyebrow {
+            margin: 0;
+            color: var(--gold);
+            font-size: 0.65rem;
+            letter-spacing: 0.3em;
+            text-transform: uppercase;
+        }
+        .ff-admin-head h1 { margin: 0.35rem 0 1rem; font-size: clamp(2rem, 5vw, 3rem); }
+        .ff-admin-tabs {
+            display: inline-flex;
+            border: 1px solid var(--line);
+        }
+        .ff-admin-tabs a, .ff-admin-tabs a:visited {
+            padding: 0.6rem 1.4rem;
+            color: var(--ivory-dim);
+            font-size: 0.75rem;
+            letter-spacing: 0.15em;
+            text-decoration: none;
+            text-transform: uppercase;
+        }
+        .ff-admin-tabs a + a { border-left: 1px solid var(--line); }
+        .ff-admin-tabs a:hover, .ff-admin-tabs a:focus-visible { color: var(--gold-bright); }
+        .ff-admin-tabs a[aria-current="page"] {
+            color: var(--noir-black);
+            background: linear-gradient(180deg, var(--gold-bright), var(--gold));
+        }
+
+        .ff-admin-notice {
+            margin: 0 0 1.5rem;
+            padding: 0.9rem 1.1rem;
+            color: var(--ivory);
+            background: var(--noir-panel-2);
+            border: 1px solid var(--line);
+            border-left: 3px solid var(--gold);
+        }
+        .ff-admin-notice.is-error { border-left-color: #c0392b; }
+        .ff-admin-notice a { color: var(--gold-bright); }
+
+        .ff-admin-section { margin-bottom: 2.25rem; }
+        .ff-admin-section h2, .ff-film-name {
+            margin: 0 0 0.75rem;
+            color: var(--gold-bright);
+            font-size: 1.15rem;
+        }
+        .ff-admin-count {
+            margin-left: 0.4rem;
+            padding: 0.1rem 0.5rem;
+            color: var(--ivory-dim);
+            border: 1px solid var(--line);
+            font-size: 0.75rem;
+            vertical-align: middle;
+        }
+        .ff-admin-hint { margin: 0 0 1rem; color: var(--ivory-dim); font-size: 0.85rem; line-height: 1.6; }
+        .ff-admin-empty { margin: 0; padding: 1.25rem; color: var(--ivory-dim); border: 1px dashed var(--line); text-align: center; }
+        .ff-admin-year { color: var(--ivory-dim); font-size: 0.85em; font-weight: 400; }
+
+        .ff-admin-search {
+            width: 100%;
+            margin-bottom: 0.75rem;
+            padding: 0.85rem 1rem;
+            font: inherit;
+            color: var(--ivory);
+            background: var(--noir-panel);
+            border: 1px solid var(--line);
+        }
+        .ff-admin-search:focus { outline: none; border-color: var(--gold-bright); }
+
+        .ff-admin-films { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+        .ff-admin-film a, .ff-admin-film a:visited {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 0.25rem 1rem;
+            padding: 0.85rem 0.5rem;
+            color: var(--ivory);
+            border-bottom: 1px solid var(--line);
+            text-decoration: none;
+        }
+        .ff-admin-film a:hover, .ff-admin-film a:focus-visible { background: rgba(201, 162, 75, 0.06); }
+        .ff-admin-film-status { color: var(--ivory-dim); font-size: 0.75rem; letter-spacing: 0.08em; }
+        .ff-admin-film.is-ready .ff-admin-film-status { color: var(--gold-bright); }
+
+        .ff-admin-back, .ff-admin-back:visited {
+            display: inline-block;
+            margin-bottom: 1.25rem;
+            color: var(--ivory-dim);
+            font-size: 0.85rem;
+            text-decoration: none;
+        }
+        .ff-admin-back:hover { color: var(--gold-bright); }
+
+        .ff-film-head {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 1rem 2rem;
+            margin-bottom: 1.25rem;
+            padding-bottom: 1.25rem;
+            border-bottom: 1px solid var(--line);
+        }
+        .ff-film-name { font-size: 1.6rem; }
+        .ff-coverage { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+        .ff-coverage li {
+            padding: 0.45rem 0.75rem;
+            color: var(--ivory-dim);
+            border: 1px dashed var(--line);
+            font-size: 0.75rem;
+            white-space: nowrap;
+        }
+        .ff-coverage li.is-covered { color: var(--noir-black); background: var(--gold); border: 1px solid var(--gold); }
+        .ff-coverage-mark { font-weight: 700; }
+
+        .ff-admin-empty-state { padding: 2.5rem 1rem; text-align: center; border: 1px dashed var(--line); }
+        .ff-admin-empty-state p { margin: 0; color: var(--ivory-dim); }
+        .ff-admin-empty-state .ff-cta { margin-top: 1.25rem; }
+
+        .ff-stills {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+            gap: 1rem;
+        }
+        .ff-still-card {
+            margin: 0;
+            padding: 0.6rem;
+            background: var(--noir-panel);
+            border: 1px solid var(--line);
+        }
+        .ff-still-card:has(input:checked:not([value="0"])) { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+        .ff-still-card img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+        .ff-rank-picker {
+            display: grid;
+            grid-template-columns: 2fr repeat(4, 1fr);
+            margin: 0.6rem 0 0;
+            padding: 0;
+            border: 1px solid var(--line);
+        }
+        .ff-rank-picker label { position: relative; cursor: pointer; }
+        .ff-rank-picker label + label { border-left: 1px solid var(--line); }
+        .ff-rank-picker input { position: absolute; opacity: 0; pointer-events: none; }
+        .ff-rank-picker span {
+            display: block;
+            padding: 0.5rem 0.25rem;
+            color: var(--ivory-dim);
+            font-size: 0.75rem;
+            text-align: center;
+        }
+        .ff-rank-picker label:hover span { color: var(--gold-bright); }
+        .ff-rank-picker input:checked + span { color: var(--noir-black); background: var(--gold); font-weight: 700; }
+        .ff-rank-picker input[value="0"]:checked + span { color: var(--ivory); background: var(--noir-panel-2); font-weight: 400; }
+        .ff-rank-picker input:focus-visible + span { outline: 2px solid var(--gold-bright); outline-offset: -2px; }
+
+        .ff-curation-bar {
+            position: sticky;
+            bottom: 0;
+            z-index: 5;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem 1.5rem;
+            margin-top: 1.25rem;
+            padding: 0.9rem 1rem calc(0.9rem + env(safe-area-inset-bottom, 0px));
+            background: var(--noir-panel-2);
+            border: 1px solid var(--line);
+        }
+        .ff-curation-bar .ff-cta { margin-top: 0; }
+        .ff-review { display: flex; gap: 0.6rem; align-items: center; color: var(--ivory-dim); font-size: 0.85rem; }
+        .ff-admin-secondary { margin-top: 1rem; text-align: right; }
+        .ff-admin-link {
+            padding: 0;
+            color: var(--ivory-dim);
+            background: none;
+            border: 0;
+            font: inherit;
+            font-size: 0.8rem;
+            text-decoration: underline;
+            cursor: pointer;
+        }
+        .ff-admin-link:hover { color: var(--gold-bright); }
+
+        .ff-schedule {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+            gap: 2rem;
+            align-items: start;
+        }
+        .ff-days { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+        .ff-day {
+            display: grid;
+            grid-template-columns: 8.5rem 5.5rem minmax(0, 1fr);
+            align-items: baseline;
+            gap: 0.25rem 0.75rem;
+            padding: 0.75rem 0.5rem;
+            border-bottom: 1px solid var(--line);
+            font-size: 0.85rem;
+        }
+        .ff-day.is-selected { background: rgba(201, 162, 75, 0.08); box-shadow: inset 3px 0 0 var(--gold); }
+        .ff-day-date { color: var(--ivory); }
+        .ff-day-today { margin-left: 0.3rem; color: var(--gold-bright); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; }
+        .ff-day-status { color: var(--ivory-dim); font-size: 0.7rem; letter-spacing: 0.12em; text-transform: uppercase; }
+        .ff-day.is-scheduled .ff-day-status { color: var(--gold); }
+        .ff-day-films { color: var(--ivory-dim); font-size: 0.75rem; }
+        .ff-day-plan, .ff-day-plan:visited { color: var(--gold-bright); text-decoration: none; }
+        .ff-day-plan:hover { text-decoration: underline; }
+        .ff-plan {
+            position: sticky;
+            top: calc(var(--topbar-h) + 1rem);
+            padding: 1.25rem;
+            background: var(--noir-panel);
+            border: 1px solid var(--line);
+        }
+        .ff-plan-form { display: flex; flex-direction: column; gap: 0.75rem; }
+        .ff-plan-reel { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); align-items: center; gap: 0.75rem; }
+        .ff-plan-reel span { color: var(--ivory-dim); font-size: 0.8rem; }
+        .ff-plan-reel select {
+            width: 100%;
+            padding: 0.7rem;
+            font: inherit;
+            color: var(--ivory);
+            background: var(--noir-panel-2);
+            border: 1px solid var(--line);
+        }
+        .ff-plan-form .ff-cta { align-self: flex-start; margin-top: 0.5rem; }
+
+        @media (max-width: 860px) {
+            .ff-schedule { grid-template-columns: minmax(0, 1fr); }
+            .ff-plan { position: static; }
+            .ff-day { grid-template-columns: 1fr auto; }
+            .ff-day-films, .ff-day-plan { grid-column: 1 / -1; }
         }
 
         /* ===================== History page ====================== */
@@ -1979,6 +2268,7 @@
                 </summary>
                 <div class="user-menu-options">
                     <a href="/user/console">Console</a>
+                    <a href="/admin" data-admin-link hidden>Admin</a>
                     <a href="/auth/logout">Logout</a>
                 </div>
             </details>
@@ -2032,14 +2322,6 @@
                 </svg>
                 <span>History</span>
             </a>
-            <a>
-                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                    stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M19.14 12.94a7.07 7.07 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96a.5.5 0 0 0-.61.22L2.65 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7.07 7.07 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.31.61.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.04.24.25.42.5.42h3.84c.25 0 .46-.18.5-.42l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.09.48 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64z"/>
-                    <circle cx="12" cy="12" r="3.6"/>
-                </svg>
-                <span>Settings</span>
-            </a>
         </div>
 
         <div class="side-nav-profile">
@@ -2074,6 +2356,11 @@
                 var name = decodeURIComponent(match[1]);
                 document.querySelectorAll(".user-name").forEach(function (el) {
                     el.textContent = name;
+                });
+            }
+            if (/(?:^|;\s*)user_admin=1(?:;|$)/.test(document.cookie)) {
+                document.querySelectorAll("[data-admin-link]").forEach(function (el) {
+                    el.hidden = false;
                 });
             }
 
@@ -2144,15 +2431,6 @@
             }
             countUps();
             document.addEventListener('htmx:afterSwap', countUps);
-            document.addEventListener('click', function (event) {
-                if (!event.target.closest('[data-preview-frames]')) return;
-                var grid = document.querySelector('.ff-curation-grid');
-                if (!grid) return;
-                Array.from(grid.children).sort(function (a, b) {
-                    return (Number(a.querySelector('select').value) || 99) - (Number(b.querySelector('select').value) || 99);
-                }).forEach(function (frame) { grid.appendChild(frame); });
-                grid.scrollIntoView({behavior: 'smooth', block: 'start'});
-            });
             document.addEventListener('htmx:responseError', function (event) {
                 if (!event.detail.elt.closest('#ff-round')) return;
                 var round = document.getElementById('ff-round');
@@ -2166,6 +2444,18 @@
                 if (btn) btn.classList.add('is-guessing');
             });
             // Freeze Frame — on X-FF-Resolve, hold the still briefly before swapping in results.
+            // Freeze Frame — after a swap, bring the round back into view if it scrolled out of sight.
+            function revealRound() {
+                var round = document.getElementById('ff-round');
+                var bar = document.querySelector('.topbar');
+                if (!round) return;
+                if (round.getBoundingClientRect().top < (bar ? bar.getBoundingClientRect().height : 0)) {
+                    round.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
+                }
+            }
+            document.body.addEventListener('htmx:afterSwap', function (event) {
+                if (event.target.id === 'ff-round') revealRound();
+            });
             document.body.addEventListener('htmx:beforeSwap', function (event) {
                 if (reduceMotion || event.target.id !== 'ff-round') return;
                 if (!window.htmx || typeof htmx.swap !== 'function') return;
@@ -2178,6 +2468,7 @@
                 var target = event.target, content = event.detail.serverResponse;
                 setTimeout(function () {
                     htmx.swap(target, content, { swapStyle: 'innerHTML' }, { select: '#ff-round > *' });
+                    revealRound();
                 }, 320);
             });
         })();

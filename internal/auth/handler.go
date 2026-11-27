@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
@@ -116,6 +117,7 @@ func (h *Handler) LogoutHandler(w http.ResponseWriter, r *http.Request) {
 		log.InfoContext(ctx, "Session already ended", slog.String("error", err.Error()))
 		DropSessionCookie(w)
 		DropUserNameCookie(w)
+		DropUserAdminCookie(w)
 		http.Redirect(w, r, h.cfg.postLogoutPath, http.StatusFound)
 		return
 	}
@@ -136,6 +138,7 @@ func (h *Handler) LogoutHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	DropSessionCookie(w)
 	DropUserNameCookie(w)
+	DropUserAdminCookie(w)
 	http.Redirect(w, r, u.String(), http.StatusFound)
 }
 
@@ -197,6 +200,11 @@ func (h *Handler) CallbackHandler(w http.ResponseWriter, r *http.Request) {
 
 	SetSessionCookie(w, session, rawToken)
 	SetUserNameCookie(w, displayName, session.AccessTokenExpiresAt)
+	if slices.Contains(session.Roles, "admin") {
+		SetUserAdminCookie(w, session.AccessTokenExpiresAt)
+	} else {
+		DropUserAdminCookie(w)
+	}
 	ClearOIDCFlowCookie(w)
 	DropReturnToCookie(w)
 	http.Redirect(w, r, returnTo, http.StatusFound)

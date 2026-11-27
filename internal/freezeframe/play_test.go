@@ -121,14 +121,17 @@ func TestDayAndSharing(t *testing.T) {
 	if gameDay(at).Format("2006-01-02") != "2026-10-14" {
 		t.Fatal("UTC boundary incorrect")
 	}
-	v := RoundView{Date: "2026-10-13", Score: 150, Outcomes: []Outcome{{Reel: 1, Film: "Never share this answer", Correct: true, Takes: 2, Points: 150}}}
+	v := RoundView{Date: "2026-10-13", Score: 150, Outcomes: []Outcome{
+		{Reel: 1, Film: "Never share this answer", Correct: true, Takes: 2, Points: 150},
+		{Reel: 2, Film: "Nor this one", Correct: false, Takes: 4, Points: 0},
+	}}
 	u, _ := url.Parse(shareMessage(v, "https://example.com"))
 	message := u.Query().Get("text")
-	if !strings.Contains(message, "Freeze Frame") || strings.Contains(message, "Never share") || !strings.Contains(message, "date=2026-10-13") || !strings.Contains(message, "150/1000") {
-		t.Fatal("invalid share payload")
+	want := "Freeze Frame · October 13\n150🔥 0❌\nFinal score: 150\nhttps://example.com/ui/freezeframe/"
+	if message != want {
+		t.Fatalf("share message = %q, want %q", message, want)
 	}
-	// Second-take win: one ✗, the ✓, then two ·.
-	if !strings.Contains(message, "✗✓··") {
-		t.Fatal("expected reel row for a correct 2nd-take guess")
+	if strings.Contains(message, "Never share") || strings.Contains(message, "Nor this one") {
+		t.Fatal("share message reveals an answer")
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -294,34 +295,103 @@ func (s *Service) ImportBackdrops(ctx context.Context, filmID int32) error {
 	return s.repo.InsertFilmFrames(ctx, filmID, imagePaths)
 }
 
-type Curation struct {
-	Films         []CuratedFilm
-	Frames        []CuratedFrame
-	SelectedTitle string
-	CoveredDays   int
+func markSchedulable(films []CuratedFilm) []CuratedFilm {
+	for i := range films {
+		films[i].Schedulable = films[i].Ranks == FramesPerReel
+	}
+	return films
 }
 
-func (s *Service) GetCuration(ctx context.Context, filmID int32) (Curation, error) {
-	films, err := s.repo.ListFilmsWithApprovedFrameCount(ctx)
+// ListCurationFilms returns every film that has imported stills.
+func (s *Service) ListCurationFilms(ctx context.Context) ([]CuratedFilm, error) {
+	films, err := s.repo.ListFilmsWithFrames(ctx)
 	if err != nil {
-		return Curation{}, err
+		return nil, err
 	}
-	c := Curation{Films: films}
-	for i, f := range films {
-		c.Films[i].Schedulable = f.Ranks == FramesPerReel
-		if f.ID == filmID {
-			c.SelectedTitle = f.Title
+	return markSchedulable(films), nil
+}
+
+func (s *Service) SearchCurationFilms(ctx context.Context, search string) ([]CuratedFilm, error) {
+	search = strings.TrimSpace(search)
+	if len([]rune(search)) < 2 {
+		return nil, nil
+	}
+	films, err := s.repo.SearchFilmsForCuration(ctx, search, MaxSearchResults)
+	if err != nil {
+		return nil, err
+	}
+	return markSchedulable(films), nil
+}
+
+type FilmCuration struct {
+	Film        film.Film
+	Frames      []CuratedFrame
+	Covered     [FramesPerReel]bool
+	Schedulable bool
+}
+
+func (s *Service) GetFilmCuration(ctx context.Context, filmID int32) (FilmCuration, error) {
+	f, err := s.filmService.GetFilm(ctx, int(filmID))
+	if err != nil {
+		if errors.Is(err, film.ErrNotFound) {
+			return FilmCuration{}, fmt.Errorf("%w: %d", ErrUnknownFilm, filmID)
+		}
+		return FilmCuration{}, err
+	}
+	frames, err := s.repo.ListFilmFrames(ctx, filmID)
+	if err != nil {
+		return FilmCuration{}, err
+	}
+	c := FilmCuration{Film: f, Frames: frames, Schedulable: true}
+	for _, fr := range frames {
+		if fr.Approved && fr.Order >= 1 && fr.Order <= FramesPerReel {
+			c.Covered[fr.Order-1] = true
 		}
 	}
-	if filmID > 0 {
-		if c.Frames, err = s.repo.ListFilmFrames(ctx, filmID); err != nil {
-			return Curation{}, err
-		}
-	}
-	if c.CoveredDays, err = s.repo.CountCoveredDays(ctx, gameDay(time.Now())); err != nil {
-		return Curation{}, err
+	for _, covered := range c.Covered {
+		c.Schedulable = c.Schedulable && covered
 	}
 	return c, nil
+}
+
+type ScheduleDay struct {
+	Date      time.Time
+	Scheduled bool
+	Titles    []string
+}
+
+type Schedule struct {
+	Days       []ScheduleDay
+	ReadyFilms []CuratedFilm
+}
+
+// GetSchedule returns the next ScheduleHorizonDays days and the films ready to be scheduled.
+func (s *Service) GetSchedule(ctx context.Context) (Schedule, error) {
+	today := gameDay(time.Now())
+	games, err := s.repo.ListScheduledGames(ctx, today, today.AddDate(0, 0, ScheduleHorizonDays-1))
+	if err != nil {
+		return Schedule{}, err
+	}
+	titles := map[string][]string{}
+	for _, g := range games {
+		titles[g.Day.Format(time.DateOnly)] = g.Titles
+	}
+	var schedule Schedule
+	for i := range ScheduleHorizonDays {
+		day := today.AddDate(0, 0, i)
+		t, scheduled := titles[day.Format(time.DateOnly)]
+		schedule.Days = append(schedule.Days, ScheduleDay{Date: day, Scheduled: scheduled, Titles: t})
+	}
+	films, err := s.ListCurationFilms(ctx)
+	if err != nil {
+		return Schedule{}, err
+	}
+	for _, f := range films {
+		if f.Schedulable {
+			schedule.ReadyFilms = append(schedule.ReadyFilms, f)
+		}
+	}
+	return schedule, nil
 }
 
 // GetGameForDay returns today's game when requested is zero.

@@ -76,27 +76,11 @@ INSERT INTO frames (film_id, image_path)
 SELECT sqlc.arg(film_id)::int, unnest(sqlc.arg(image_paths)::text[])
 ON CONFLICT (image_path) DO NOTHING;
 
--- name: ListFilmsWithApprovedFrameCount :many
-SELECT f.id, f.title, f.release_year,
-       COUNT(fr.id) FILTER (WHERE fr.approved)::int AS approved_frames,
-       COUNT(DISTINCT fr.curated_order) FILTER (WHERE fr.approved)::int AS approved_ranks
-FROM films f
-LEFT JOIN frames fr ON fr.film_id = f.id
-GROUP BY f.id
-ORDER BY f.title;
-
 -- name: ListFilmFrames :many
 SELECT id, image_path, COALESCE(curated_order, 0)::smallint AS curated_order, approved
 FROM frames
 WHERE film_id = sqlc.arg(film_id)
 ORDER BY approved DESC, curated_order NULLS LAST, id;
-
--- name: CountCoveredDays :one
-SELECT COUNT(DISTINCT g.valid_at)::int
-FROM games g
-WHERE g.active
-  AND g.valid_at >= sqlc.arg(from_day)
-  AND (SELECT COUNT(*) FROM reels r WHERE r.game_id = g.id) = sqlc.arg(reels_per_game)::int;
 
 -- name: AdoptGuestPlays :exec
 INSERT INTO freeze_frame_plays (game_id, player_key, user_id, progress, score, finished, started_at, finished_at)
@@ -170,3 +154,34 @@ WHERE g.active
 GROUP BY p.user_id
 ORDER BY SUM(p.score) DESC, MIN(p.finished_at), p.user_id
 LIMIT 100;
+
+-- name: ListFilmsWithFrames :many
+SELECT f.id, f.title, f.release_year,
+       COUNT(fr.id)::int AS imported,
+       COUNT(fr.id) FILTER (WHERE fr.approved)::int AS approved,
+       COUNT(DISTINCT fr.curated_order) FILTER (WHERE fr.approved)::int AS ranks
+FROM films f
+JOIN frames fr ON fr.film_id = f.id
+GROUP BY f.id
+ORDER BY f.title;
+
+-- name: SearchFilmsForCuration :many
+SELECT f.id, f.title, f.release_year,
+       COUNT(fr.id)::int AS imported,
+       COUNT(fr.id) FILTER (WHERE fr.approved)::int AS approved,
+       COUNT(DISTINCT fr.curated_order) FILTER (WHERE fr.approved)::int AS ranks
+FROM films f
+LEFT JOIN frames fr ON fr.film_id = f.id
+WHERE f.title ILIKE '%' || sqlc.arg(search)::text || '%'
+GROUP BY f.id
+ORDER BY f.title
+LIMIT sqlc.arg(max_results)::int;
+
+-- name: ListScheduledGames :many
+SELECT g.valid_at, array_agg(f.title ORDER BY r.seq)::text[] AS titles
+FROM games g
+JOIN reels r ON r.game_id = g.id
+JOIN films f ON f.id = r.film_id
+WHERE g.active AND g.valid_at BETWEEN sqlc.arg(from_day) AND sqlc.arg(to_day)
+GROUP BY g.id, g.valid_at
+ORDER BY g.valid_at;

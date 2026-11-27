@@ -329,18 +329,6 @@ func (r *repository) InsertFilmFrames(ctx context.Context, filmID int32, imagePa
 	return nil
 }
 
-func (r *repository) ListFilmsWithApprovedFrameCount(ctx context.Context) ([]CuratedFilm, error) {
-	rows, err := r.queries(ctx).ListFilmsWithApprovedFrameCount(ctx)
-	if err != nil {
-		return nil, database.ParseDBError("listing films with approved frame count", err)
-	}
-	films := make([]CuratedFilm, len(rows))
-	for i, row := range rows {
-		films[i] = CuratedFilm{ID: row.ID, Title: row.Title, Year: int(row.ReleaseYear), Frames: int(row.ApprovedFrames), Ranks: int(row.ApprovedRanks)}
-	}
-	return films, nil
-}
-
 func (r *repository) ListFilmFrames(ctx context.Context, filmID int32) ([]CuratedFrame, error) {
 	rows, err := r.queries(ctx).ListFilmFrames(ctx, filmID)
 	if err != nil {
@@ -351,17 +339,6 @@ func (r *repository) ListFilmFrames(ctx context.Context, filmID int32) ([]Curate
 		frames[i] = CuratedFrame{ID: row.ID, Path: row.ImagePath, Order: int(row.CuratedOrder), Approved: row.Approved}
 	}
 	return frames, nil
-}
-
-func (r *repository) CountCoveredDays(ctx context.Context, from time.Time) (int, error) {
-	days, err := r.queries(ctx).CountCoveredDays(ctx, dbgen.CountCoveredDaysParams{
-		FromDay:      pgtype.Date{Time: from, Valid: true},
-		ReelsPerGame: ReelsPerGame,
-	})
-	if err != nil {
-		return 0, database.ParseDBError("counting covered days", err)
-	}
-	return int(days), nil
 }
 
 func (r *repository) AdoptGuestPlays(ctx context.Context, userKey string, userID uuid.UUID, guestKey string) error {
@@ -481,4 +458,65 @@ func (r *repository) ListLeaderboard(ctx context.Context, day time.Time, overall
 		entries[i] = leaderboardEntry{UserID: row.UserID, Score: int(row.Score), Games: int(row.Games)}
 	}
 	return entries, nil
+}
+
+func (r *repository) ListFilmsWithFrames(ctx context.Context) ([]CuratedFilm, error) {
+	rows, err := r.queries(ctx).ListFilmsWithFrames(ctx)
+	if err != nil {
+		return nil, database.ParseDBError("listing films with frames", err)
+	}
+	films := make([]CuratedFilm, len(rows))
+	for i, row := range rows {
+		films[i] = CuratedFilm{
+			ID:       row.ID,
+			Title:    row.Title,
+			Year:     int(row.ReleaseYear),
+			Imported: int(row.Imported),
+			Approved: int(row.Approved),
+			Ranks:    int(row.Ranks),
+		}
+	}
+	return films, nil
+}
+
+func (r *repository) SearchFilmsForCuration(ctx context.Context, search string, maxResults int) ([]CuratedFilm, error) {
+	rows, err := r.queries(ctx).SearchFilmsForCuration(ctx, dbgen.SearchFilmsForCurationParams{
+		Search:     search,
+		MaxResults: int32(maxResults),
+	})
+	if err != nil {
+		return nil, database.ParseDBError("searching films for curation", err)
+	}
+	films := make([]CuratedFilm, len(rows))
+	for i, row := range rows {
+		films[i] = CuratedFilm{
+			ID:       row.ID,
+			Title:    row.Title,
+			Year:     int(row.ReleaseYear),
+			Imported: int(row.Imported),
+			Approved: int(row.Approved),
+			Ranks:    int(row.Ranks),
+		}
+	}
+	return films, nil
+}
+
+type scheduledGame struct {
+	Day    time.Time
+	Titles []string
+}
+
+func (r *repository) ListScheduledGames(ctx context.Context, from, to time.Time) ([]scheduledGame, error) {
+	rows, err := r.queries(ctx).ListScheduledGames(ctx, dbgen.ListScheduledGamesParams{
+		FromDay: pgtype.Date{Time: from, Valid: true},
+		ToDay:   pgtype.Date{Time: to, Valid: true},
+	})
+	if err != nil {
+		return nil, database.ParseDBError("listing scheduled games", err)
+	}
+	games := make([]scheduledGame, len(rows))
+	for i, row := range rows {
+		games[i] = scheduledGame{Day: row.ValidAt.Time, Titles: row.Titles}
+	}
+	return games, nil
 }

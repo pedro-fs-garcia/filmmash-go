@@ -17,6 +17,9 @@ const (
 	MaxScore         = ReelsPerGame * MaxReelPoints
 	MaxDifficulty    = 10
 	MinBackdropWidth = 780
+
+	ScheduleHorizonDays = 14
+	MaxSearchResults    = 20
 )
 
 // reelFrameDifficulty maps a curated rank (1 hardest) to the frame's difficulty score.

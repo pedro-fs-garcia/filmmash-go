@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -170,32 +171,32 @@ func roundView(g Game, p Play, signedIn bool, baseURL string) RoundView {
 	return v
 }
 
-// reelRow renders a reel's outcome as four Wordle-style marks
-func reelRow(o Outcome) string {
-	row := ""
-	for i := 1; i < o.Takes; i++ {
-		row += "✗"
+func shareEmoji(o Outcome) string {
+	if !o.Correct {
+		return "❌"
 	}
-	if o.Correct {
-		row += "✓"
-	} else {
-		row += "✗"
+	switch o.Takes {
+	case 1:
+		return "🏆"
+	case 2:
+		return "🔥"
+	case 3:
+		return "👍"
+	default:
+		return "😅"
 	}
-	for i := o.Takes; i < FramesPerReel; i++ {
-		row += "·"
-	}
-	return row
 }
 
 func shareMessage(v RoundView, baseURL string) string {
 	display := v.Date
-	if parsed, err := time.Parse("2006-01-02", v.Date); err == nil {
-		display = parsed.Format("Jan 2")
+	if parsed, err := time.Parse(time.DateOnly, v.Date); err == nil {
+		display = parsed.Format("January 2")
 	}
-	text := fmt.Sprintf("*Freeze Frame* · %s\n*%d/%d* pts\n\n", display, v.Score, MaxScore)
-	for _, outcome := range v.Outcomes {
-		text += reelRow(outcome) + "\n"
+	reels := make([]string, len(v.Outcomes))
+	for i, o := range v.Outcomes {
+		reels[i] = fmt.Sprintf("%d%s", o.Points, shareEmoji(o))
 	}
-	text += "\nGuess today's stills → " + baseURL + "/ui/freezeframe/?date=" + v.Date
+	text := fmt.Sprintf("Freeze Frame · %s\n%s\nFinal score: %d\n%s/ui/freezeframe/",
+		display, strings.Join(reels, " "), v.Score, baseURL)
 	return "https://wa.me/?text=" + url.QueryEscape(text)
 }

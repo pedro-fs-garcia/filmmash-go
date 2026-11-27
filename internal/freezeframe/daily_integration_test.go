@@ -21,6 +21,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 )
 
 func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
@@ -112,9 +114,16 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 		fmt.Fprintf(w, "score=%d streak=%d", score, streak)
 	}))))
 	mux.Handle("/ui/freezeframe/leaderboard", authService.SessionCtx(auth.RequireAccount(http.HandlerFunc(h.Leaderboard))))
-	for path, handler := range map[string]http.HandlerFunc{"/admin/freezeframe": h.CurationPage, "/admin/freezeframe/import": h.ImportBackdrops, "/admin/freezeframe/curate": h.SaveCuration, "/admin/freezeframe/schedule": h.ScheduleGame} {
-		mux.Handle(path, authService.SessionCtx(auth.RequiresRole("admin")(handler)))
-	}
+	admin := chi.NewRouter()
+	admin.Use(authService.SessionCtx, auth.RequiresRole("admin"))
+	admin.Get("/admin/freezeframe", h.CurationPage)
+	admin.Get("/admin/freezeframe/films", h.SearchCurationFilms)
+	admin.Get("/admin/freezeframe/films/{film_id}", h.FilmCurationPage)
+	admin.Post("/admin/freezeframe/films/{film_id}/import", h.ImportBackdrops)
+	admin.Post("/admin/freezeframe/films/{film_id}/curation", h.SaveCuration)
+	admin.Get("/admin/freezeframe/schedule", h.SchedulePage)
+	admin.Post("/admin/freezeframe/schedule", h.ScheduleGame)
+	mux.Handle("/admin/", admin)
 	server := httptest.NewServer(mux)
 	defer server.Close()
 	jar, _ := cookiejar.New(nil)
@@ -286,13 +295,21 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 	}))
 	defer tmdbServer.Close()
 	service.tmdbClient = tmdb.NewClient(tmdbServer.URL, "test")
-	post("/admin/freezeframe/import", url.Values{"film_id": {"990000"}})
+	if !strings.Contains(post("/admin/freezeframe/films/990000/import", url.Values{}), "Stills imported from TMDB.") {
+		t.Fatal("import did not report success")
+	}
+	if !strings.Contains(get("/admin/freezeframe/films?search=Fixture"), "Fixture film 0") {
+		t.Fatal("curation search missing film")
+	}
 	for _, reel := range g.Reels {
-		values := url.Values{"film_id": {strconv.Itoa(reel.Film.Id)}, "reviewed": {"yes"}}
+		values := url.Values{"reviewed": {"yes"}}
 		for i, rf := range reel.ReelFrames {
 			values.Set(fmt.Sprintf("order_%d", rf.Frame.ID), strconv.Itoa(4-i))
 		}
-		post("/admin/freezeframe/curate", values)
+		post(fmt.Sprintf("/admin/freezeframe/films/%d/curation", reel.Film.Id), values)
+	}
+	if !strings.Contains(get("/admin/freezeframe/films/990000"), "Ready to schedule.") {
+		t.Fatal("curated film not ready")
 	}
 	var first string
 	if err = pool.QueryRow(ctx, `SELECT image_path FROM frames WHERE film_id=990000 AND approved AND curated_order=1`).Scan(&first); err != nil || first != g.Reels[0].ReelFrames[3].Frame.ImagePath {
@@ -303,15 +320,10 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 	for _, r := range g.Reels {
 		values.Add("film_id", strconv.Itoa(r.Film.Id))
 	}
-	if !strings.Contains(post("/admin/freezeframe/schedule", values), "Daily game scheduled.") {
+	if !strings.Contains(post("/admin/freezeframe/schedule", values), "Game scheduled for") {
 		t.Fatal("curated game not scheduled")
 	}
-	res, err = client.PostForm(server.URL+"/admin/freezeframe/schedule", values)
-	if err != nil {
-		t.Fatal(err)
-	}
-	res.Body.Close()
-	if res.StatusCode != http.StatusConflict {
+	if !strings.Contains(post("/admin/freezeframe/schedule", values), "That day already has a game.") {
 		t.Fatal("duplicate day scheduled")
 	}
 	if !strings.Contains(get("/ui/freezeframe/?date="+future), "This day is unavailable") {

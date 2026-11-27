@@ -13,7 +13,7 @@
         <header class="ff-head">
             <p class="ff-reel">Freeze Frame · {{ .Date }} · {{ .Score }} points</p>
             <nav class="ff-game-nav" aria-label="Freeze Frame">
-                <a href="/ui/history">History &amp; archive</a>
+                <a href="/ui/history">History</a>
                 <a href="/ui/freezeframe/leaderboard">Leaderboard</a>
             </nav>
         </header>
@@ -28,16 +28,16 @@
                 <p class="ff-results-number"><span data-ff-countup="{{ .Score }}">0</span><span class="ff-results-number-label">points</span></p>
                 <p class="ff-results-maximum">out of {{ .MaxScore }} possible</p>
             </div>
+            <a class="ff-cta ff-share" href="{{ .ShareURL }}" target="_blank" rel="noopener noreferrer">Share on WhatsApp ↗</a>
             <ol class="ff-outcomes">
                 {{ range .Outcomes }}
                 <li>
-                    <span>Reel {{ .Reel }} · {{ if .Correct }}✓ Correct{{ else }}✗ Four takes exhausted{{ end }}</span>
+                    <span>Reel {{ .Reel }} · {{ if .Correct }}✓ Correct{{ else }}✗ Missed{{ end }}</span>
                     <strong>{{ .Points }} pts</strong>
-                    <span>{{ .Film }} · {{ .Takes }} takes</span>
+                    <span>{{ .Film }} · {{ .Takes }} {{ if eq .Takes 1 }}take{{ else }}takes{{ end }}</span>
                 </li>
                 {{ end }}
             </ol>
-            <a class="ff-results-link ff-share" href="{{ .ShareURL }}" target="_blank" rel="noopener noreferrer">Share on WhatsApp ↗</a>
             <p>Already played this day. Next game in <strong data-ff-countdown="{{ .NextAt }}">at midnight UTC</strong>.</p>
             <p class="ff-muted">All daily games reset at 00:00 UTC.</p>
             {{ if .SignedIn }}

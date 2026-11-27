@@ -4,9 +4,9 @@ The daily calendar is **UTC**, resetting at 00:00 UTC for every player. Games ha
 
 ## Prepare content
 
-Visit `/admin/freezeframe` with an admin account. Select a catalogue film and import its TMDB backdrops. Assign exactly four usable images positions 1–4, confirm that no titles, credits or answer-revealing text are present, preview the selected order, and save. Unselected images are excluded. A film is eligible only after all four positions are approved.
+Visit `/admin/freezeframe` with an admin account. The **Curation** tab lists films in progress and films ready to schedule, and searches the catalogue by title. Open a film, import its stills from TMDB, give each usable still a difficulty from 1 (hardest) to 4 (easiest), confirm that no titles, credits or answer-revealing text are present, and save. Stills left on "Not used" are excluded. Several stills can share a difficulty; each game picks one of them at random. A film is ready once it has an approved still at every difficulty.
 
-Schedule a date using five different eligible films. The scheduler snapshots the frames, selects four distractors from nearby release years, excludes identical known IMDB identities, and shuffles the five options once. Every player gets the same scheduled content and option order. Editing curation later does not alter scheduled reels. Coverage shows the number of scheduled dates from today onward; keep several days prepared.
+The **Schedule** tab (`/admin/freezeframe/schedule`) lists the next 14 days. Pick a free day and choose five different ready films in reel order. The scheduler picks one still per difficulty, selects four wrong options from nearby release years, excludes identical known IMDB identities, and shuffles the five options once. Every player gets the same scheduled content and option order. Editing curation later does not alter scheduled reels.
 
 Legacy games with four options and five frames are not automatically converted or marked curated. The calendar migration marks them inactive while preserving their rows and references. Admins can schedule a compliant replacement for those dates; a partial unique index enforces one active game per date. Schedule new compliant games rather than inventing approval for old placeholder images. Legacy score/state cookies are ignored by the new flow.
 

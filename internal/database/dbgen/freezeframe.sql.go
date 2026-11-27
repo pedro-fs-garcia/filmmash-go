@@ -66,26 +66,6 @@ func (q *Queries) ApproveFrames(ctx context.Context, arg ApproveFramesParams) (i
 	return result.RowsAffected(), nil
 }
 
-const countCoveredDays = `-- name: CountCoveredDays :one
-SELECT COUNT(DISTINCT g.valid_at)::int
-FROM games g
-WHERE g.active
-  AND g.valid_at >= $1
-  AND (SELECT COUNT(*) FROM reels r WHERE r.game_id = g.id) = $2::int
-`
-
-type CountCoveredDaysParams struct {
-	FromDay      pgtype.Date
-	ReelsPerGame int32
-}
-
-func (q *Queries) CountCoveredDays(ctx context.Context, arg CountCoveredDaysParams) (int32, error) {
-	row := q.db.QueryRow(ctx, countCoveredDays, arg.FromDay, arg.ReelsPerGame)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const countCuratedFrames = `-- name: CountCuratedFrames :one
 SELECT COUNT(*)::int
 FROM frames f
@@ -431,39 +411,42 @@ func (q *Queries) ListFilmFrames(ctx context.Context, filmID int32) ([]ListFilmF
 	return items, nil
 }
 
-const listFilmsWithApprovedFrameCount = `-- name: ListFilmsWithApprovedFrameCount :many
+const listFilmsWithFrames = `-- name: ListFilmsWithFrames :many
 SELECT f.id, f.title, f.release_year,
-       COUNT(fr.id) FILTER (WHERE fr.approved)::int AS approved_frames,
-       COUNT(DISTINCT fr.curated_order) FILTER (WHERE fr.approved)::int AS approved_ranks
+       COUNT(fr.id)::int AS imported,
+       COUNT(fr.id) FILTER (WHERE fr.approved)::int AS approved,
+       COUNT(DISTINCT fr.curated_order) FILTER (WHERE fr.approved)::int AS ranks
 FROM films f
-LEFT JOIN frames fr ON fr.film_id = f.id
+JOIN frames fr ON fr.film_id = f.id
 GROUP BY f.id
 ORDER BY f.title
 `
 
-type ListFilmsWithApprovedFrameCountRow struct {
-	ID             int32
-	Title          string
-	ReleaseYear    int16
-	ApprovedFrames int32
-	ApprovedRanks  int32
+type ListFilmsWithFramesRow struct {
+	ID          int32
+	Title       string
+	ReleaseYear int16
+	Imported    int32
+	Approved    int32
+	Ranks       int32
 }
 
-func (q *Queries) ListFilmsWithApprovedFrameCount(ctx context.Context) ([]ListFilmsWithApprovedFrameCountRow, error) {
-	rows, err := q.db.Query(ctx, listFilmsWithApprovedFrameCount)
+func (q *Queries) ListFilmsWithFrames(ctx context.Context) ([]ListFilmsWithFramesRow, error) {
+	rows, err := q.db.Query(ctx, listFilmsWithFrames)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListFilmsWithApprovedFrameCountRow
+	var items []ListFilmsWithFramesRow
 	for rows.Next() {
-		var i ListFilmsWithApprovedFrameCountRow
+		var i ListFilmsWithFramesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Title,
 			&i.ReleaseYear,
-			&i.ApprovedFrames,
-			&i.ApprovedRanks,
+			&i.Imported,
+			&i.Approved,
+			&i.Ranks,
 		); err != nil {
 			return nil, err
 		}
@@ -509,6 +492,46 @@ func (q *Queries) ListLeaderboard(ctx context.Context, arg ListLeaderboardParams
 	for rows.Next() {
 		var i ListLeaderboardRow
 		if err := rows.Scan(&i.UserID, &i.Score, &i.Games); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listScheduledGames = `-- name: ListScheduledGames :many
+SELECT g.valid_at, array_agg(f.title ORDER BY r.seq)::text[] AS titles
+FROM games g
+JOIN reels r ON r.game_id = g.id
+JOIN films f ON f.id = r.film_id
+WHERE g.active AND g.valid_at BETWEEN $1 AND $2
+GROUP BY g.id, g.valid_at
+ORDER BY g.valid_at
+`
+
+type ListScheduledGamesParams struct {
+	FromDay pgtype.Date
+	ToDay   pgtype.Date
+}
+
+type ListScheduledGamesRow struct {
+	ValidAt pgtype.Date
+	Titles  []string
+}
+
+func (q *Queries) ListScheduledGames(ctx context.Context, arg ListScheduledGamesParams) ([]ListScheduledGamesRow, error) {
+	rows, err := q.db.Query(ctx, listScheduledGames, arg.FromDay, arg.ToDay)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListScheduledGamesRow
+	for rows.Next() {
+		var i ListScheduledGamesRow
+		if err := rows.Scan(&i.ValidAt, &i.Titles); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -589,6 +612,60 @@ UPDATE frames SET approved = false, curated_order = NULL WHERE film_id = $1
 func (q *Queries) ResetFilmFrames(ctx context.Context, filmID int32) error {
 	_, err := q.db.Exec(ctx, resetFilmFrames, filmID)
 	return err
+}
+
+const searchFilmsForCuration = `-- name: SearchFilmsForCuration :many
+SELECT f.id, f.title, f.release_year,
+       COUNT(fr.id)::int AS imported,
+       COUNT(fr.id) FILTER (WHERE fr.approved)::int AS approved,
+       COUNT(DISTINCT fr.curated_order) FILTER (WHERE fr.approved)::int AS ranks
+FROM films f
+LEFT JOIN frames fr ON fr.film_id = f.id
+WHERE f.title ILIKE '%' || $1::text || '%'
+GROUP BY f.id
+ORDER BY f.title
+LIMIT $2::int
+`
+
+type SearchFilmsForCurationParams struct {
+	Search     string
+	MaxResults int32
+}
+
+type SearchFilmsForCurationRow struct {
+	ID          int32
+	Title       string
+	ReleaseYear int16
+	Imported    int32
+	Approved    int32
+	Ranks       int32
+}
+
+func (q *Queries) SearchFilmsForCuration(ctx context.Context, arg SearchFilmsForCurationParams) ([]SearchFilmsForCurationRow, error) {
+	rows, err := q.db.Query(ctx, searchFilmsForCuration, arg.Search, arg.MaxResults)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SearchFilmsForCurationRow
+	for rows.Next() {
+		var i SearchFilmsForCurationRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.ReleaseYear,
+			&i.Imported,
+			&i.Approved,
+			&i.Ranks,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updatePlay = `-- name: UpdatePlay :exec

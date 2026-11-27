@@ -1,0 +1,74 @@
+{{ template "base" . }}
+{{ define "content" }}
+<div class="ff-admin">
+    <header class="ff-admin-head">
+        <p class="ff-admin-eyebrow">Freeze Frame · Admin</p>
+        <h1>Schedule</h1>
+        <nav class="ff-admin-tabs" aria-label="Freeze Frame admin">
+            <a href="/admin/freezeframe">Curation</a>
+            <a href="/admin/freezeframe/schedule" aria-current="page">Schedule</a>
+        </nav>
+    </header>
+
+    {{ if .Message }}<p class="ff-admin-notice" role="status">{{ .Message }}</p>{{ end }}
+    {{ if .Error }}<p class="ff-admin-notice is-error" role="alert">{{ .Error }}</p>{{ end }}
+
+    <div class="ff-schedule">
+        <section class="ff-admin-section" aria-labelledby="ff-days-title">
+            <h2 id="ff-days-title">Next {{ len .Days }} days</h2>
+            <ol class="ff-days">
+                {{ range .Days }}
+                <li class="ff-day{{ if .Scheduled }} is-scheduled{{ end }}{{ if .Selected }} is-selected{{ end }}">
+                    <span class="ff-day-date">{{ .Label }}{{ if .Today }} <span class="ff-day-today">Today</span>{{ end }}</span>
+                    {{ if .Scheduled }}
+                    <span class="ff-day-status">Scheduled</span>
+                    <span class="ff-day-films">{{ range $i, $title := .Titles }}{{ if $i }} · {{ end }}{{ $title }}{{ end }}</span>
+                    {{ else }}
+                    <span class="ff-day-status">Free</span>
+                    <a class="ff-day-plan" href="/admin/freezeframe/schedule?date={{ .Date }}#plan">Plan this day →</a>
+                    {{ end }}
+                </li>
+                {{ end }}
+            </ol>
+        </section>
+
+        <section class="ff-admin-section ff-plan" id="plan" aria-labelledby="ff-plan-title">
+            {{ if .Selected }}
+            <h2 id="ff-plan-title">Plan {{ .Selected.Label }}</h2>
+            {{ if .Selected.Scheduled }}
+            <p class="ff-admin-hint">This day already has a game: {{ range $i, $title := .Selected.Titles }}{{ if $i }} · {{ end }}{{ $title }}{{ end }}.</p>
+            {{ else if lt (len .ReadyFilms) (len .Reels) }}
+            <p class="ff-admin-notice is-error">
+                A game needs {{ len .Reels }} ready films, and {{ len .ReadyFilms }} {{ if eq (len .ReadyFilms) 1 }}is{{ else }}are{{ end }} ready.
+                <a href="/admin/freezeframe">Curate more films →</a>
+            </p>
+            {{ else }}
+            <p class="ff-admin-hint">
+                Choose a different ready film for each reel, in the order they will be played.
+                The wrong options are picked automatically from films released around the same year.
+            </p>
+            <form method="post" action="/admin/freezeframe/schedule" class="ff-plan-form">
+                <input type="hidden" name="date" value="{{ .Selected.Date }}">
+                {{ range .Reels }}
+                <label class="ff-plan-reel">
+                    <span>Reel {{ . }}</span>
+                    <select name="film_id" required>
+                        <option value="">Choose a film…</option>
+                        {{ range $.ReadyFilms }}<option value="{{ .ID }}">{{ .Title }} ({{ .Year }})</option>{{ end }}
+                    </select>
+                </label>
+                {{ end }}
+                <button class="ff-cta" type="submit">Schedule game</button>
+            </form>
+            {{ end }}
+            {{ else }}
+            <h2 id="ff-plan-title">Plan a day</h2>
+            <p class="ff-admin-hint">
+                Pick a free day from the list to plan its game.
+                {{ len .ReadyFilms }} {{ if eq (len .ReadyFilms) 1 }}film is{{ else }}films are{{ end }} ready to schedule.
+            </p>
+            {{ end }}
+        </section>
+    </div>
+</div>
+{{ end }}

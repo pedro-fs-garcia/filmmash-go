@@ -1,0 +1,67 @@
+{{ template "base" . }}
+{{ define "content" }}
+<div class="ff-admin">
+    <header class="ff-admin-head">
+        <p class="ff-admin-eyebrow">Freeze Frame · Admin</p>
+        <h1>Curation</h1>
+        <nav class="ff-admin-tabs" aria-label="Freeze Frame admin">
+            <a href="/admin/freezeframe" aria-current="page">Curation</a>
+            <a href="/admin/freezeframe/schedule">Schedule</a>
+        </nav>
+    </header>
+
+    {{ if .Message }}<p class="ff-admin-notice" role="status">{{ .Message }}</p>{{ end }}
+    {{ if .Error }}<p class="ff-admin-notice is-error" role="alert">{{ .Error }}</p>{{ end }}
+
+    <section class="ff-admin-section" aria-labelledby="ff-find-title">
+        <h2 id="ff-find-title">Find a film</h2>
+        <p class="ff-admin-hint">Search the catalogue, open a film, import its stills from TMDB, then give the usable ones a difficulty.</p>
+        <input class="ff-admin-search" type="search" name="search" placeholder="Search by title…"
+            autocomplete="off" aria-label="Search films by title"
+            hx-get="/admin/freezeframe/films" hx-trigger="input changed delay:300ms, search"
+            hx-target="#ff-curation-results">
+        <div id="ff-curation-results" aria-live="polite"></div>
+    </section>
+
+    <section class="ff-admin-section" aria-labelledby="ff-progress-title">
+        <h2 id="ff-progress-title">In progress <span class="ff-admin-count">{{ len .InProgress }}</span></h2>
+        {{ if .InProgress }}
+        <ul class="ff-admin-films">
+            {{ range .InProgress }}{{ template "ffCurationFilm" . }}{{ end }}
+        </ul>
+        {{ else }}
+        <p class="ff-admin-empty">Nothing in progress. Find a film above to start.</p>
+        {{ end }}
+    </section>
+
+    <section class="ff-admin-section" aria-labelledby="ff-ready-title">
+        <h2 id="ff-ready-title">Ready to schedule <span class="ff-admin-count">{{ len .Ready }}</span></h2>
+        {{ if .Ready }}
+        <ul class="ff-admin-films">
+            {{ range .Ready }}{{ template "ffCurationFilm" . }}{{ end }}
+        </ul>
+        {{ else }}
+        <p class="ff-admin-empty">No film is ready yet. A film is ready once it has a still at every difficulty.</p>
+        {{ end }}
+    </section>
+</div>
+{{ end }}
+
+{{ define "ffCurationFilm" }}
+<li class="ff-admin-film{{ if .Schedulable }} is-ready{{ end }}">
+    <a href="/admin/freezeframe/films/{{ .ID }}">
+        <span class="ff-admin-film-title">{{ .Title }} <span class="ff-admin-year">{{ .Year }}</span></span>
+        <span class="ff-admin-film-status">{{ .Status }}</span>
+    </a>
+</li>
+{{ end }}
+
+{{ define "ffCurationResults" }}
+{{ if .Films }}
+<ul class="ff-admin-films">
+    {{ range .Films }}{{ template "ffCurationFilm" . }}{{ end }}
+</ul>
+{{ else if ge (len .Search) 2 }}
+<p class="ff-admin-empty">No catalogue film matches “{{ .Search }}”.</p>
+{{ end }}
+{{ end }}

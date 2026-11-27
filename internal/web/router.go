@@ -96,8 +96,11 @@ func NewRouter(
 			r.Get("/films/search", adminHandler.SearchFilmOnTmdbHandler)
 			r.Post("/films/insert_from_tmdb/{id}", adminHandler.AddTmdbFilmHandler)
 			r.Get("/freezeframe", freezeFrameHandler.CurationPage)
-			r.Post("/freezeframe/import", freezeFrameHandler.ImportBackdrops)
-			r.Post("/freezeframe/curate", freezeFrameHandler.SaveCuration)
+			r.Get("/freezeframe/films", freezeFrameHandler.SearchCurationFilms)
+			r.Get("/freezeframe/films/{film_id}", freezeFrameHandler.FilmCurationPage)
+			r.Post("/freezeframe/films/{film_id}/import", freezeFrameHandler.ImportBackdrops)
+			r.Post("/freezeframe/films/{film_id}/curation", freezeFrameHandler.SaveCuration)
+			r.Get("/freezeframe/schedule", freezeFrameHandler.SchedulePage)
 			r.Post("/freezeframe/schedule", freezeFrameHandler.ScheduleGame)
 		})
 
