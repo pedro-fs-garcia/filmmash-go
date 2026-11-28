@@ -2,92 +2,92 @@
 {{ define "content" }}
 <section class="freeze-frame">
     <div id="ff-round" aria-live="polite" aria-atomic="true">
-        {{ if .Error }}
+        {{ if .ErrorKey }}
         <article class="ff-results">
             <p class="ff-results-eyebrow">Freeze Frame</p>
-            <h1>The projector's resting</h1>
-            <p>{{ .Error }}</p>
-            <a class="ff-results-link" href="/ui/freezeframe/">Today's game</a>
+            <h1>{{ t "ff.unavailableTitle" }}</h1>
+            <p>{{ t .ErrorKey }}</p>
+            <a class="ff-results-link" href="/ui/freezeframe/">{{ t "ff.todaysGame" }}</a>
         </article>
         {{ else }}
         <header class="ff-head">
-            <p class="ff-reel">Freeze Frame · {{ .Date }} · {{ .Score }} points</p>
+            <p class="ff-reel">Freeze Frame · {{ .Date }} · {{ t "ff.points" .Score }}</p>
             <nav class="ff-game-nav" aria-label="Freeze Frame">
-                <a href="/ui/history">History</a>
-                <a href="/ui/freezeframe/leaderboard">Leaderboard</a>
+                <a href="/ui/history">{{ t "nav.history" }}</a>
+                <a href="/ui/freezeframe/leaderboard">{{ t "nav.leaderboard" }}</a>
             </nav>
         </header>
 
         {{ if .Finished }}
         <article class="ff-results" aria-labelledby="ff-results-title">
-            <p class="ff-results-eyebrow">Today's screening is complete</p>
-            <h1 id="ff-results-title">That's a wrap.</h1>
-            <p class="ff-results-intro">{{ .FinalQuip }}</p>
+            <p class="ff-results-eyebrow">{{ t "ff.finishedEyebrow" }}</p>
+            <h1 id="ff-results-title">{{ t "ff.finishedTitle" }}</h1>
+            <p class="ff-results-intro">{{ t .FinalQuipKey }}</p>
             <div class="ff-results-score">
-                <p class="ff-results-eyebrow">Final score</p>
-                <p class="ff-results-number"><span data-ff-countup="{{ .Score }}">0</span><span class="ff-results-number-label">points</span></p>
-                <p class="ff-results-maximum">out of {{ .MaxScore }} possible</p>
+                <p class="ff-results-eyebrow">{{ t "ff.finalScore" }}</p>
+                <p class="ff-results-number"><span data-ff-countup="{{ .Score }}">0</span><span class="ff-results-number-label">{{ t "ff.pointsLabel" }}</span></p>
+                <p class="ff-results-maximum">{{ t "ff.outOf" .MaxScore }}</p>
             </div>
-            <a class="ff-cta ff-share" href="{{ .ShareURL }}" target="_blank" rel="noopener noreferrer">Share on WhatsApp ↗</a>
+            <a class="ff-cta ff-share" href="{{ .ShareURL }}" target="_blank" rel="noopener noreferrer">{{ t "ff.share" }}</a>
             <ol class="ff-outcomes">
                 {{ range .Outcomes }}
                 <li>
-                    <span>Reel {{ .Reel }} · {{ if .Correct }}✓ Correct{{ else }}✗ Missed{{ end }}</span>
-                    <strong>{{ .Points }} pts</strong>
-                    <span>{{ .Film }} · {{ .Takes }} {{ if eq .Takes 1 }}take{{ else }}takes{{ end }}</span>
+                    <span>{{ t "ff.reel" .Reel }} · {{ if .Correct }}{{ t "ff.correct" }}{{ else }}{{ t "ff.missed" }}{{ end }}</span>
+                    <strong>{{ t "ff.pts" .Points }}</strong>
+                    <span>{{ title .Film.Title .Film.TitlePtBR }} · {{ if eq .Takes 1 }}{{ t "ff.takesOne" .Takes }}{{ else }}{{ t "ff.takesMany" .Takes }}{{ end }}</span>
                 </li>
                 {{ end }}
             </ol>
-            <p>Already played this day. Next game in <strong data-ff-countdown="{{ .NextAt }}">at midnight UTC</strong>.</p>
-            <p class="ff-muted">All daily games reset at 00:00 UTC.</p>
+            <p>{{ t "ff.played" }} <strong data-ff-countdown="{{ .NextAt }}">{{ t "ff.atMidnight" }}</strong>.</p>
+            <p class="ff-muted">{{ t "ff.resetNote" }}</p>
             {{ if .SignedIn }}
-            <a class="ff-results-link" href="/ui/history">Play a missed day</a>
+            <a class="ff-results-link" href="/ui/history">{{ t "ff.playMissed" }}</a>
             {{ else }}
-            <p><a class="ff-results-link" href="/auth/login">Sign in to keep your history</a></p>
+            <p><a class="ff-results-link" href="/auth/login">{{ t "ff.signInHistory" }}</a></p>
             {{ end }}
-            <a class="ff-results-link" href="/ui/films">Explore films →</a>
+            <a class="ff-results-link" href="/ui/films">{{ t "ff.explore" }}</a>
         </article>
 
         {{ else if .Pending }}
         <article class="ff-results" aria-labelledby="ff-reel-title">
-            <p class="ff-results-eyebrow">Reel {{ .Reel }} of {{ .ReelsPerGame }} complete</p>
-            <h1 id="ff-reel-title">{{ if .Outcome.Correct }}You got it.{{ else }}End of the reel.{{ end }}</h1>
-            <p class="ff-results-intro">{{ .Outcome.Quip }}</p>
+            <p class="ff-results-eyebrow">{{ t "ff.reelComplete" .Reel .ReelsPerGame }}</p>
+            <h1 id="ff-reel-title">{{ if .Outcome.Correct }}{{ t "ff.gotIt" }}{{ else }}{{ t "ff.endOfReel" }}{{ end }}</h1>
+            <p class="ff-results-intro">{{ t .Outcome.QuipKey }}</p>
             <p class="ff-outcome-row">
                 <span class="ff-outcome-mark{{ if not .Outcome.Correct }} is-wrong{{ end }}" aria-hidden="true">{{ if .Outcome.Correct }}✓{{ else }}✗{{ end }}</span>
-                <span class="ff-outcome-film">{{ .Outcome.Film }}</span>
+                <span class="ff-outcome-film">{{ title .Outcome.Film.Title .Outcome.Film.TitlePtBR }}</span>
                 <span class="ff-outcome-sep" aria-hidden="true">·</span>
-                <span>{{ if .Outcome.Correct }}take {{ .Outcome.Takes }} of {{ .FramesPerReel }}{{ else }}all {{ .FramesPerReel }} takes used{{ end }}</span>
+                <span>{{ if .Outcome.Correct }}{{ t "ff.takeOf" .Outcome.Takes .FramesPerReel }}{{ else }}{{ t "ff.allTakesUsed" .FramesPerReel }}{{ end }}</span>
             </p>
             <div class="ff-stat-panel">
-                <p class="ff-results-eyebrow">Points earned</p>
+                <p class="ff-results-eyebrow">{{ t "ff.pointsEarned" }}</p>
                 <p class="ff-results-number"><span data-ff-countup="{{ .Outcome.Points }}">0</span></p>
-                <div class="ff-progress ff-score-bar" role="progressbar" aria-label="Running total" aria-valuemin="0" aria-valuemax="{{ .MaxScore }}" aria-valuenow="{{ .Score }}"><span class="ff-progress-fill" style="width:{{ .ScorePercent }}%"></span></div>
-                <p class="ff-score-bar-label">{{ .Score }} / {{ .MaxScore }} total</p>
+                <div class="ff-progress ff-score-bar" role="progressbar" aria-label="{{ t "ff.runningTotal" }}" aria-valuemin="0" aria-valuemax="{{ .MaxScore }}" aria-valuenow="{{ .Score }}"><span class="ff-progress-fill" style="width:{{ .ScorePercent }}%"></span></div>
+                <p class="ff-score-bar-label">{{ t "ff.scoreTotal" .Score .MaxScore }}</p>
             </div>
             <form action="/ui/freezeframe/next" method="post" hx-post="/ui/freezeframe/next" hx-target="#ff-round" hx-select="#ff-round > *" hx-swap="innerHTML" hx-disabled-elt="find button">
                 <input type="hidden" name="date" value="{{ .Date }}">
-                <button class="ff-cta" type="submit">Next reel →</button>
+                <button class="ff-cta" type="submit">{{ t "ff.nextReel" }}</button>
             </form>
         </article>
 
         {{ else }}
-        <p class="ff-take">Reel {{ .Reel }} of {{ .ReelsPerGame }} · Take {{ .Take }} of {{ .FramesPerReel }} · {{ .PointsAvailable }} points available</p>
+        <p class="ff-take">{{ t "ff.progress" .Reel .ReelsPerGame .Take .FramesPerReel .PointsAvailable }}</p>
         <div class="ff-body">
             <figure class="ff-frame">
-                <img class="ff-still is-current" src="{{ .ImageURL }}" alt="A still from the film to identify" fetchpriority="high" width="780" height="439">
+                <img class="ff-still is-current" src="{{ .ImageURL }}" alt="{{ t "ff.stillAlt" }}" fetchpriority="high" width="780" height="439">
                 <span class="ff-marks" aria-hidden="true"></span>
             </figure>
             <div class="ff-quiz">
-                <h1 class="ff-question">Which film is this?</h1>
-                {{ if gt .Take 1 }}<p class="ff-take-feedback">✗ That wasn't it. Try this easier frame.</p>{{ end }}
+                <h1 class="ff-question">{{ t "ff.question" }}</h1>
+                {{ if gt .Take 1 }}<p class="ff-take-feedback">{{ t "ff.wrongTake" }}</p>{{ end }}
                 <form action="/ui/freezeframe/submit_answer" method="post" hx-post="/ui/freezeframe/submit_answer" hx-target="#ff-round" hx-select="#ff-round > *" hx-swap="innerHTML" hx-disabled-elt="find button" hx-sync="this:drop">
                     <input type="hidden" name="date" value="{{ .Date }}">
                     <input type="hidden" name="reel_id" value="{{ .ReelID }}">
                     <input type="hidden" name="take" value="{{ .Take }}">
                     <ul class="ff-options">
                         {{ range .Options }}
-                        <li><button type="submit" name="alternative_id" value="{{ .ID }}" class="ff-option{{ if .Wrong }} ff-option-wrong{{ end }}" {{ if .Wrong }}disabled{{ end }}><span class="ff-key">{{ .Key }}</span><span class="ff-title">{{ .Title }} ({{ .Year }}){{ if .Wrong }} · ✗ Incorrect{{ end }}</span></button></li>
+                        <li><button type="submit" name="alternative_id" value="{{ .ID }}" class="ff-option{{ if .Wrong }} ff-option-wrong{{ end }}" {{ if .Wrong }}disabled{{ end }}><span class="ff-key">{{ .Key }}</span><span class="ff-title">{{ title .Title .TitlePtBR }} ({{ .Year }}){{ if .Wrong }} · {{ t "ff.incorrect" }}{{ end }}</span></button></li>
                         {{ end }}
                     </ul>
                 </form>
@@ -95,7 +95,7 @@
         </div>
         {{ end }}
 
-        <p class="ff-attribution">Frames provided by <a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+        <p class="ff-attribution">{{ t "ff.framesBy" }} <a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer">TMDB</a>. {{ t "footer.tmdb" }}</p>
         {{ end }}
     </div>
 </section>

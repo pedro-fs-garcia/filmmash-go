@@ -44,6 +44,30 @@ func (q *Queries) FilmsMissingImdb(ctx context.Context) ([]int32, error) {
 	return items, nil
 }
 
+const filmsMissingTitlePtBR = `-- name: FilmsMissingTitlePtBR :many
+SELECT id FROM films WHERE title_pt_br IS NULL ORDER BY id
+`
+
+func (q *Queries) FilmsMissingTitlePtBR(ctx context.Context) ([]int32, error) {
+	rows, err := q.db.Query(ctx, filmsMissingTitlePtBR)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int32
+	for rows.Next() {
+		var id int32
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getDirector = `-- name: GetDirector :one
 SELECT id, name FROM directors WHERE id = $1
 `
@@ -56,7 +80,7 @@ func (q *Queries) GetDirector(ctx context.Context, id int32) (Director, error) {
 }
 
 const getFilm = `-- name: GetFilm :one
-SELECT films.id, films.title, films.release_year, films.image_path, films.rating, films.imdb_id,
+SELECT films.id, films.title, films.title_pt_br, films.release_year, films.image_path, films.rating, films.imdb_id,
     directors.id AS director_id, directors.name AS director_name
 FROM films
 JOIN directors ON films.director_id = directors.id
@@ -66,6 +90,7 @@ WHERE films.id = $1
 type GetFilmRow struct {
 	ID           int32
 	Title        string
+	TitlePtBr    *string
 	ReleaseYear  int16
 	ImagePath    *string
 	Rating       float64
@@ -80,6 +105,7 @@ func (q *Queries) GetFilm(ctx context.Context, id int32) (GetFilmRow, error) {
 	err := row.Scan(
 		&i.ID,
 		&i.Title,
+		&i.TitlePtBr,
 		&i.ReleaseYear,
 		&i.ImagePath,
 		&i.Rating,
@@ -91,7 +117,7 @@ func (q *Queries) GetFilm(ctx context.Context, id int32) (GetFilmRow, error) {
 }
 
 const getRandomFilm = `-- name: GetRandomFilm :one
-SELECT films.id, films.title, films.release_year, films.image_path, films.rating, films.imdb_id,
+SELECT films.id, films.title, films.title_pt_br, films.release_year, films.image_path, films.rating, films.imdb_id,
     directors.id AS director_id, directors.name AS director_name
 FROM films
 JOIN directors ON films.director_id = directors.id
@@ -101,6 +127,7 @@ ORDER BY RANDOM() LIMIT 1
 type GetRandomFilmRow struct {
 	ID           int32
 	Title        string
+	TitlePtBr    *string
 	ReleaseYear  int16
 	ImagePath    *string
 	Rating       float64
@@ -115,6 +142,7 @@ func (q *Queries) GetRandomFilm(ctx context.Context) (GetRandomFilmRow, error) {
 	err := row.Scan(
 		&i.ID,
 		&i.Title,
+		&i.TitlePtBr,
 		&i.ReleaseYear,
 		&i.ImagePath,
 		&i.Rating,
@@ -170,23 +198,25 @@ func (q *Queries) InsertDirector(ctx context.Context, arg InsertDirectorParams) 
 const insertFilm = `-- name: InsertFilm :one
 WITH new_director AS (
     INSERT INTO directors (id, name)
-    VALUES ($7, $8)
+    VALUES ($8, $9)
     ON CONFLICT DO NOTHING
     RETURNING id AS director_id
 ),
 director AS (
     SELECT director_id FROM new_director
     UNION ALL
-    SELECT id AS director_id FROM directors WHERE id = $7
+    SELECT id AS director_id FROM directors WHERE id = $8
 )
-INSERT INTO films (id, title, release_year, director_id, image_path, rating, imdb_id)
-SELECT $1, $2, $3, director_id, $4, $5, $6 FROM director
+INSERT INTO films (id, title, title_pt_br, release_year, director_id, image_path, rating, imdb_id)
+SELECT $1, $2, $3, $4, director_id, $5,
+    $6, $7 FROM director
 RETURNING id
 `
 
 type InsertFilmParams struct {
 	ID           int32
 	Title        string
+	TitlePtBr    *string
 	ReleaseYear  int16
 	ImagePath    *string
 	Rating       float64
@@ -199,6 +229,7 @@ func (q *Queries) InsertFilm(ctx context.Context, arg InsertFilmParams) (int32, 
 	row := q.db.QueryRow(ctx, insertFilm,
 		arg.ID,
 		arg.Title,
+		arg.TitlePtBr,
 		arg.ReleaseYear,
 		arg.ImagePath,
 		arg.Rating,
@@ -212,7 +243,7 @@ func (q *Queries) InsertFilm(ctx context.Context, arg InsertFilmParams) (int32, 
 }
 
 const listFilmsByRating = `-- name: ListFilmsByRating :many
-SELECT films.id, films.title, films.release_year, films.image_path, films.rating, films.imdb_id,
+SELECT films.id, films.title, films.title_pt_br, films.release_year, films.image_path, films.rating, films.imdb_id,
     directors.id AS director_id, directors.name AS director_name
 FROM films
 JOIN directors ON films.director_id = directors.id
@@ -233,6 +264,7 @@ type ListFilmsByRatingParams struct {
 type ListFilmsByRatingRow struct {
 	ID           int32
 	Title        string
+	TitlePtBr    *string
 	ReleaseYear  int16
 	ImagePath    *string
 	Rating       float64
@@ -253,6 +285,7 @@ func (q *Queries) ListFilmsByRating(ctx context.Context, arg ListFilmsByRatingPa
 		if err := rows.Scan(
 			&i.ID,
 			&i.Title,
+			&i.TitlePtBr,
 			&i.ReleaseYear,
 			&i.ImagePath,
 			&i.Rating,
@@ -282,16 +315,18 @@ func (q *Queries) LockForUpdate(ctx context.Context, id int32) (int32, error) {
 }
 
 const searchFilmsByTitle = `-- name: SearchFilmsByTitle :many
-SELECT films.id, films.title, films.release_year, films.image_path, films.rating, films.imdb_id,
+SELECT films.id, films.title, films.title_pt_br, films.release_year, films.image_path, films.rating, films.imdb_id,
     directors.id AS director_id, directors.name AS director_name
 FROM films
 JOIN directors ON films.director_id = directors.id
 WHERE films.title ILIKE '%' || $1::text || '%'
+    OR films.title_pt_br ILIKE '%' || $1::text || '%'
 `
 
 type SearchFilmsByTitleRow struct {
 	ID           int32
 	Title        string
+	TitlePtBr    *string
 	ReleaseYear  int16
 	ImagePath    *string
 	Rating       float64
@@ -312,6 +347,7 @@ func (q *Queries) SearchFilmsByTitle(ctx context.Context, search string) ([]Sear
 		if err := rows.Scan(
 			&i.ID,
 			&i.Title,
+			&i.TitlePtBr,
 			&i.ReleaseYear,
 			&i.ImagePath,
 			&i.Rating,
@@ -403,6 +439,28 @@ type UpdateFilmRatingParams struct {
 
 func (q *Queries) UpdateFilmRating(ctx context.Context, arg UpdateFilmRatingParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateFilmRating, arg.Rating, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const updateFilmTitlesPtBR = `-- name: UpdateFilmTitlesPtBR :execrows
+UPDATE films f SET title_pt_br = t.title_pt_br
+FROM (
+    SELECT unnest($1::int[]) AS id,
+           unnest($2::text[]) AS title_pt_br
+) t
+WHERE f.id = t.id
+`
+
+type UpdateFilmTitlesPtBRParams struct {
+	Ids        []int32
+	TitlesPtBr []string
+}
+
+func (q *Queries) UpdateFilmTitlesPtBR(ctx context.Context, arg UpdateFilmTitlesPtBRParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateFilmTitlesPtBR, arg.Ids, arg.TitlesPtBr)
 	if err != nil {
 		return 0, err
 	}

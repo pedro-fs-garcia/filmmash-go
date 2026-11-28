@@ -2,6 +2,7 @@ package freezeframe
 
 import (
 	"bytes"
+	"filmmash/internal/film"
 	"filmmash/internal/middleware"
 	"filmmash/internal/view"
 	"log/slog"
@@ -15,17 +16,18 @@ type ArchiveDay struct {
 	Finished bool
 	Started  bool
 	Outcomes []Outcome
+	Answers  []film.Film
 }
 type Leader struct {
 	Rank  int
-	Name  string
+	Alias string
 	Score int
 	Games int
 }
 type AccountView struct {
-	Title   string
-	Leaders []Leader
-	Date    string
+	TitleKey string
+	Leaders  []Leader
+	Date     string
 }
 
 func (h *Handler) Leaderboard(w http.ResponseWriter, r *http.Request) {
@@ -44,12 +46,12 @@ func (h *Handler) Leaderboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	v := AccountView{Title: "Today's leaderboard", Date: board.Day.Format(time.DateOnly), Leaders: board.Leaders}
+	v := AccountView{TitleKey: "ff.leaderboard.today", Date: board.Day.Format(time.DateOnly), Leaders: board.Leaders}
 	if overall {
-		v.Title = "Overall leaderboard"
+		v.TitleKey = "ff.leaderboard.overall"
 	}
 	var buf bytes.Buffer
-	if err = view.FreezeFrameAccount.ExecuteTemplate(&buf, "base", v); err != nil {
+	if err = view.FreezeFrameAccount.For(ctx).ExecuteTemplate(&buf, "base", v); err != nil {
 		log.ErrorContext(ctx, "rendering leaderboard", slog.String("error", err.Error()))
 		http.Error(w, "Could not display this page", http.StatusInternalServerError)
 		return

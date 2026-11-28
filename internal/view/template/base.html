@@ -1,6 +1,6 @@
 {{ define "base" }}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ lang }}">
 
 <head>
     <meta charset="UTF-8">
@@ -410,6 +410,48 @@
 
         .side-nav-links a[aria-current="page"] .icon-play path {
             fill: var(--gold-bright);
+        }
+
+        /* ---- Language switch above the account card -------------- */
+        .side-nav-lang {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .side-nav-lang-label {
+            margin-right: auto;
+            color: var(--ivory-dim);
+            font-size: 0.72rem;
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
+        }
+
+        .side-nav-lang button {
+            padding: 0.3rem 0.6rem;
+            border: 1px solid var(--line);
+            border-radius: 3px;
+            background: none;
+            color: var(--ivory);
+            font: inherit;
+            font-size: 0.75rem;
+            letter-spacing: 0.12em;
+            cursor: pointer;
+            transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+        }
+
+        .side-nav-lang button:hover {
+            color: var(--gold-bright);
+            border-color: var(--gold-bright);
+        }
+
+        .side-nav-lang button[aria-pressed="true"] {
+            color: var(--noir-black);
+            font-weight: 700;
+            background: var(--gold);
+            border-color: var(--gold);
+            cursor: default;
         }
 
         /* ---- Account card pinned to the drawer foot -------------- */
@@ -2253,8 +2295,9 @@
     <title>Filmash</title>
 </head>
 
-<body class="courier-prime-regular">
-    <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="Abrir menu">
+<body class="courier-prime-regular" data-msg-available-now="{{ t "js.availableNow" }}"
+    data-msg-take-failed="{{ t "js.takeFailed" }}">
+    <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-label="{{ t "nav.open" }}">
 
     <header class="topbar">
         <label for="nav-toggle" class="nav-burger" aria-hidden="true">
@@ -2270,7 +2313,7 @@
                 <svg class="user-icon" viewBox="0 0 24 24" aria-hidden="true">
                     <path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>
                 </svg>
-                <span>Login</span>
+                <span>{{ t "auth.login" }}</span>
             </a>
             <details class="user-menu">
                 <summary>
@@ -2280,10 +2323,10 @@
                     <span class="user-name"></span>
                 </summary>
                 <div class="user-menu-options">
-                    <a href="/user/console">Console</a>
-                    <a href="/admin" data-admin-link hidden>Admin</a>
+                    <a href="/user/console">{{ t "nav.console" }}</a>
+                    <a href="/admin" data-admin-link hidden>{{ t "nav.admin" }}</a>
                     <form method="post" action="/auth/logout">
-                        <button type="submit">Logout</button>
+                        <button type="submit">{{ t "auth.logout" }}</button>
                     </form>
                 </div>
             </details>
@@ -2292,7 +2335,7 @@
 
     <label for="nav-toggle" class="nav-overlay"></label>
     <nav class="side-nav">
-        <p class="nav-heading">Menu</p>
+        <p class="nav-heading">{{ t "nav.menu" }}</p>
 
         <div class="side-nav-links">
             <a href="/ui/freezeframe/" data-nav="/ui/freezeframe">
@@ -2311,7 +2354,7 @@
                     <path d="M17 5.5h2.5V7A3.5 3.5 0 0 1 16 10.5"/>
                     <path d="M12 14v3.5M8.5 20h7"/>
                 </svg>
-                <span>Leaderboard</span>
+                <span>{{ t "nav.leaderboard" }}</span>
             </a>
             <a href="/ui/" data-nav="/ui">
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -2319,14 +2362,14 @@
                     <rect x="3" y="5" width="7" height="14" rx="1"/>
                     <rect x="14" y="5" width="7" height="14" rx="1"/>
                 </svg>
-                <span>Duel</span>
+                <span>{{ t "nav.duel" }}</span>
             </a>
             <a href="/ui/films?size=50&last_seen_id=0&last_seen_rating=9999" data-nav="/ui/films">
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                     stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
                     <path d="M4 7h16M4 12h16M4 17h10"/>
                 </svg>
-                <span>Film List</span>
+                <span>{{ t "nav.films" }}</span>
             </a>
             <a href="/ui/history" data-nav="/ui/history">
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -2335,11 +2378,18 @@
                     <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"/>
                     <path d="M10 12.5h4"/>
                 </svg>
-                <span>History</span>
+                <span>{{ t "nav.history" }}</span>
             </a>
         </div>
 
         <div class="side-nav-profile">
+            <div class="side-nav-lang" role="group" aria-labelledby="side-nav-lang-label">
+                <span class="side-nav-lang-label" id="side-nav-lang-label">{{ t "nav.language" }}</span>
+                <button type="button" data-lang="en"
+                    aria-pressed="{{ if eq lang "en" }}true{{ else }}false{{ end }}">EN</button>
+                <button type="button" data-lang="pt-BR"
+                    aria-pressed="{{ if eq lang "pt-BR" }}true{{ else }}false{{ end }}">PT-BR</button>
+            </div>
             <a class="profile-card profile-account" href="/user/console">
                 <span class="profile-avatar">
                     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -2348,7 +2398,7 @@
                 </span>
                 <span class="profile-text">
                     <span class="profile-name user-name"></span>
-                    <span class="profile-sub">User console</span>
+                    <span class="profile-sub">{{ t "nav.userConsole" }}</span>
                 </span>
             </a>
             <a class="profile-card profile-guest" href="/auth/login">
@@ -2358,8 +2408,8 @@
                     </svg>
                 </span>
                 <span class="profile-text">
-                    <span class="profile-name">Guest</span>
-                    <span class="profile-sub">Sign in</span>
+                    <span class="profile-name">{{ t "nav.guest" }}</span>
+                    <span class="profile-sub">{{ t "auth.signIn" }}</span>
                 </span>
             </a>
         </div>
@@ -2404,6 +2454,15 @@
             }
             wireLoginReturnTo();
             document.addEventListener("htmx:afterSwap", wireLoginReturnTo);
+
+            document.querySelectorAll("[data-lang]").forEach(function (button) {
+                button.addEventListener("click", function () {
+                    if (button.getAttribute("aria-pressed") === "true") return;
+                    var secure = window.location.protocol === "https:" ? "; Secure" : "";
+                    document.cookie = "lang=" + button.dataset.lang + "; Path=/; Max-Age=31536000; SameSite=Lax" + secure;
+                    window.location.reload();
+                });
+            });
         })();
     </script>
 
@@ -2420,7 +2479,7 @@
                     var seconds = Math.max(0, Number(el.dataset.ffCountdown) - Math.floor(Date.now() / 1000));
                     var hours = Math.floor(seconds / 3600);
                     var minutes = Math.floor((seconds % 3600) / 60);
-                    el.textContent = seconds ? hours + 'h ' + minutes + 'm ' + (seconds % 60) + 's' : 'Available now';
+                    el.textContent = seconds ? hours + 'h ' + minutes + 'm ' + (seconds % 60) + 's' : document.body.dataset.msgAvailableNow;
                 });
             }
             countdowns(); setInterval(countdowns, 1000);
@@ -2451,7 +2510,7 @@
                 var round = document.getElementById('ff-round');
                 var message = round.querySelector('[data-ff-error]');
                 if (!message) { message = document.createElement('p'); message.dataset.ffError = ''; message.setAttribute('role', 'alert'); round.prepend(message); }
-                message.textContent = 'Your take could not be saved. Refresh to resume your game.';
+                message.textContent = document.body.dataset.msgTakeFailed;
             });
             // Freeze Frame — mark the clicked option until the next swap replaces it.
             document.addEventListener('click', function (event) {
@@ -2496,7 +2555,7 @@
                 <img src="https://www.themoviedb.org/assets/2/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg"
                     alt="TMDB">
             </a>
-            <span>This product uses the TMDB API but is not endorsed or certified by TMDB.</span>
+            <span>{{ t "footer.tmdb" }}</span>
         </p>
     </footer>
 </body>

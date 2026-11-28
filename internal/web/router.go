@@ -7,6 +7,7 @@ import (
 	"filmmash/internal/film"
 	"filmmash/internal/freezeframe"
 	"filmmash/internal/history"
+	"filmmash/internal/i18n"
 	"filmmash/internal/metrics"
 	"filmmash/internal/middleware"
 	"filmmash/internal/vote"
@@ -42,6 +43,7 @@ func NewRouter(
 		r.Use(middleware.ResponseLogger(logger))
 		r.Use(HTTPMetrics.MetricsMiddleware)
 		r.Use(middleware.Recoverer(logger))
+		r.Use(i18n.Middleware)
 
 		r.Get("/", func(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/ui", http.StatusFound)

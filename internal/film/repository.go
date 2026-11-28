@@ -34,10 +34,11 @@ func (r *repository) queries(ctx context.Context) *dbgen.Queries {
 
 func filmFromRow(row dbgen.GetFilmRow) Film {
 	f := Film{
-		Id:     int(row.ID),
-		Title:  row.Title,
-		Year:   int(row.ReleaseYear),
-		Rating: row.Rating,
+		Id:        int(row.ID),
+		Title:     row.Title,
+		TitlePtBR: database.StringValue(row.TitlePtBr),
+		Year:      int(row.ReleaseYear),
+		Rating:    row.Rating,
 		Director: Director{
 			Id:   int(row.DirectorID),
 			Name: row.DirectorName,
@@ -60,6 +61,7 @@ func (r *repository) InsertFilm(ctx context.Context, f *Film) error {
 		ID:           int32(f.Id),
 		ImdbID:       nullableString(f.ImdbId),
 		Title:        f.Title,
+		TitlePtBr:    nullableString(f.TitlePtBR),
 		ReleaseYear:  int16(f.Year),
 		ImagePath:    &f.ImagePath,
 		Rating:       f.Rating,
@@ -86,6 +88,7 @@ func (r *repository) InsertFilmBatch(ctx context.Context, films []Film) (int32, 
 			ID:           int32(f.Id),
 			ImdbID:       nullableString(f.ImdbId),
 			Title:        f.Title,
+			TitlePtBr:    nullableString(f.TitlePtBR),
 			ReleaseYear:  int16(f.Year),
 			ImagePath:    &f.ImagePath,
 			Rating:       f.Rating,

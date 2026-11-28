@@ -61,7 +61,7 @@ func (h *Handler) ListFilmVotes(w http.ResponseWriter, r *http.Request) {
 
 	votesView := filmVotesView{FilmId: filmId, Matchups: matchups}
 	buf := bytes.Buffer{}
-	err = view.TemplateCache["filmVotes"].ExecuteTemplate(&buf, "filmVotes", votesView)
+	err = view.TemplateCache["filmVotes"].For(ctx).ExecuteTemplate(&buf, "filmVotes", votesView)
 	if err != nil {
 		log.ErrorContext(ctx, "Failed to render HTML template", slog.String("error", err.Error()))
 		http.Error(w, "Error mounting HTML file", http.StatusInternalServerError)
@@ -136,7 +136,7 @@ func (h *Handler) DuelResultHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	buf := bytes.Buffer{}
-	err = view.TemplateCache["duelCard"].ExecuteTemplate(&buf, "duelCard", d)
+	err = view.TemplateCache["duelCard"].For(ctx).ExecuteTemplate(&buf, "duelCard", d)
 	if err != nil {
 		log.ErrorContext(ctx, "Failed to render HTML template", slog.String("error", err.Error()))
 		http.Error(w, "Error mounting HTML file", http.StatusInternalServerError)

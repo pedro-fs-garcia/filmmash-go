@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"filmmash/internal/auth"
+	"filmmash/internal/i18n"
 	"filmmash/internal/middleware"
 	"filmmash/internal/view"
 	"log/slog"
@@ -87,7 +88,7 @@ func (h *Handler) GetRound(w http.ResponseWriter, r *http.Request) {
 	)
 	render := func(v RoundView) {
 		var buf bytes.Buffer
-		if err := view.FreezeFrameDaily.ExecuteTemplate(&buf, "base", v); err != nil {
+		if err := view.FreezeFrameDaily.For(ctx).ExecuteTemplate(&buf, "base", v); err != nil {
 			log.ErrorContext(ctx, "rendering round", slog.String("error", err.Error()))
 			http.Error(w, "Could not display the game. Please try again.", http.StatusInternalServerError)
 			return
@@ -100,14 +101,14 @@ func (h *Handler) GetRound(w http.ResponseWriter, r *http.Request) {
 		_, _ = buf.WriteTo(w)
 	}
 
-	unavailable := "Today's game is not ready yet. Please check back soon."
+	unavailable := "ff.error.notReady"
 	if r.FormValue("date") != "" {
-		unavailable = "This day is unavailable. Sign in to access past games, or return to today's game."
+		unavailable = "ff.error.dayUnavailable"
 	}
 	requested, err := GetGameDate(r)
 	if err != nil {
 		log.WarnContext(ctx, "invalid game date", slog.String("error", err.Error()))
-		render(RoundView{Error: unavailable})
+		render(RoundView{ErrorKey: unavailable})
 		return
 	}
 
@@ -124,7 +125,7 @@ func (h *Handler) GetRound(w http.ResponseWriter, r *http.Request) {
 		default:
 			log.ErrorContext(ctx, "loading game", slog.String("error", err.Error()))
 		}
-		render(RoundView{Error: unavailable})
+		render(RoundView{ErrorKey: unavailable})
 		return
 	}
 
@@ -150,7 +151,7 @@ func (h *Handler) GetRound(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Could not resume your game. Please try again.", http.StatusInternalServerError)
 		return
 	}
-	render(roundView(g, p, userID != nil, h.baseURL))
+	render(roundView(g, p, userID != nil, h.baseURL, i18n.FromContext(ctx)))
 }
 
 func (h *Handler) SubmitAnswer(w http.ResponseWriter, r *http.Request) {
@@ -162,7 +163,7 @@ func (h *Handler) SubmitAnswer(w http.ResponseWriter, r *http.Request) {
 	)
 	render := func(v RoundView) {
 		var buf bytes.Buffer
-		if err := view.FreezeFrameDaily.ExecuteTemplate(&buf, "base", v); err != nil {
+		if err := view.FreezeFrameDaily.For(ctx).ExecuteTemplate(&buf, "base", v); err != nil {
 			log.ErrorContext(ctx, "rendering round", slog.String("error", err.Error()))
 			http.Error(w, "Could not display the game. Please try again.", http.StatusInternalServerError)
 			return
@@ -175,14 +176,14 @@ func (h *Handler) SubmitAnswer(w http.ResponseWriter, r *http.Request) {
 		_, _ = buf.WriteTo(w)
 	}
 
-	unavailable := "Today's game is not ready yet. Please check back soon."
+	unavailable := "ff.error.notReady"
 	if r.FormValue("date") != "" {
-		unavailable = "This day is unavailable. Sign in to access past games, or return to today's game."
+		unavailable = "ff.error.dayUnavailable"
 	}
 	requested, err := GetGameDate(r)
 	if err != nil {
 		log.WarnContext(ctx, "invalid game date", slog.String("error", err.Error()))
-		render(RoundView{Error: unavailable})
+		render(RoundView{ErrorKey: unavailable})
 		return
 	}
 
@@ -199,7 +200,7 @@ func (h *Handler) SubmitAnswer(w http.ResponseWriter, r *http.Request) {
 		default:
 			log.ErrorContext(ctx, "loading game", slog.String("error", err.Error()))
 		}
-		render(RoundView{Error: unavailable})
+		render(RoundView{ErrorKey: unavailable})
 		return
 	}
 
@@ -231,7 +232,7 @@ func (h *Handler) SubmitAnswer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Could not save your take. Refresh to resume.", http.StatusInternalServerError)
 		return
 	}
-	render(roundView(g, p, userID != nil, h.baseURL))
+	render(roundView(g, p, userID != nil, h.baseURL, i18n.FromContext(ctx)))
 }
 
 func (h *Handler) NextRound(w http.ResponseWriter, r *http.Request) {
@@ -243,7 +244,7 @@ func (h *Handler) NextRound(w http.ResponseWriter, r *http.Request) {
 	)
 	render := func(v RoundView) {
 		var buf bytes.Buffer
-		if err := view.FreezeFrameDaily.ExecuteTemplate(&buf, "base", v); err != nil {
+		if err := view.FreezeFrameDaily.For(ctx).ExecuteTemplate(&buf, "base", v); err != nil {
 			log.ErrorContext(ctx, "rendering round", slog.String("error", err.Error()))
 			http.Error(w, "Could not display the game. Please try again.", http.StatusInternalServerError)
 			return
@@ -256,14 +257,14 @@ func (h *Handler) NextRound(w http.ResponseWriter, r *http.Request) {
 		_, _ = buf.WriteTo(w)
 	}
 
-	unavailable := "Today's game is not ready yet. Please check back soon."
+	unavailable := "ff.error.notReady"
 	if r.FormValue("date") != "" {
-		unavailable = "This day is unavailable. Sign in to access past games, or return to today's game."
+		unavailable = "ff.error.dayUnavailable"
 	}
 	requested, err := GetGameDate(r)
 	if err != nil {
 		log.WarnContext(ctx, "invalid game date", slog.String("error", err.Error()))
-		render(RoundView{Error: unavailable})
+		render(RoundView{ErrorKey: unavailable})
 		return
 	}
 
@@ -280,7 +281,7 @@ func (h *Handler) NextRound(w http.ResponseWriter, r *http.Request) {
 		default:
 			log.ErrorContext(ctx, "loading game", slog.String("error", err.Error()))
 		}
-		render(RoundView{Error: unavailable})
+		render(RoundView{ErrorKey: unavailable})
 		return
 	}
 
@@ -306,5 +307,5 @@ func (h *Handler) NextRound(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Could not save your take. Refresh to resume.", http.StatusInternalServerError)
 		return
 	}
-	render(roundView(g, p, userID != nil, h.baseURL))
+	render(roundView(g, p, userID != nil, h.baseURL, i18n.FromContext(ctx)))
 }

@@ -5,7 +5,7 @@
 <h1>FilmMash</h1>
 
 <form class="film-search" role="search" onsubmit="return false">
-    <input type="search" name="film_name" placeholder="Search films by title…"
+    <input type="search" name="film_name" placeholder="{{ t "films.search" }}"
         autocomplete="off"
         hx-get="/ui/films/search"
         hx-trigger="input[target.value.trim().length >= 3] changed delay:300ms, search[target.value.trim().length >= 3]"

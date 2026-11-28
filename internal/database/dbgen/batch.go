@@ -19,17 +19,18 @@ var (
 const insertFilmBatch = `-- name: InsertFilmBatch :batchone
 WITH new_director AS (
     INSERT INTO directors (id, name)
-    VALUES ($9, $10)
+    VALUES ($10, $11)
     ON CONFLICT DO NOTHING
     RETURNING id AS director_id
 ),
 director AS (
     SELECT director_id FROM new_director
     UNION ALL
-    SELECT id AS director_id FROM directors WHERE id = $9
+    SELECT id AS director_id FROM directors WHERE id = $10
 )
-INSERT INTO films (id, title, release_year, director_id, image_path, rating, popularity, vote_average, imdb_id)
-SELECT $1, $2, $3, director_id, $4, $5, $6, $7, $8 FROM director
+INSERT INTO films (id, title, title_pt_br, release_year, director_id, image_path, rating, popularity, vote_average, imdb_id)
+SELECT $1, $2, $3, $4, director_id, $5,
+    $6, $7, $8, $9 FROM director
 ON CONFLICT DO NOTHING
 RETURNING id
 `
@@ -43,6 +44,7 @@ type InsertFilmBatchBatchResults struct {
 type InsertFilmBatchParams struct {
 	ID           int32
 	Title        string
+	TitlePtBr    *string
 	ReleaseYear  int16
 	ImagePath    *string
 	Rating       float64
@@ -59,6 +61,7 @@ func (q *Queries) InsertFilmBatch(ctx context.Context, arg []InsertFilmBatchPara
 		vals := []interface{}{
 			a.ID,
 			a.Title,
+			a.TitlePtBr,
 			a.ReleaseYear,
 			a.ImagePath,
 			a.Rating,

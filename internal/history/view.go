@@ -1,9 +1,9 @@
 package history
 
 import (
+	"filmmash/internal/film"
 	"filmmash/internal/freezeframe"
 	"filmmash/internal/vote"
-	"fmt"
 	"time"
 )
 
@@ -19,18 +19,20 @@ type View struct {
 }
 
 type DayCard struct {
-	Date    string
-	Weekday string
-	Label   string
-	Today   bool
-	Status  string
-	Score   int
-	Reels   []ReelSlot
+	Date   string
+	Day    time.Time
+	Today  bool
+	Status string
+	Score  int
+	Reels  []ReelSlot
 }
 
 type ReelSlot struct {
-	State string
-	Title string
+	State  string
+	Reel   int
+	Film   film.Film
+	Points int
+	Takes  int
 }
 
 func buildView(votes []vote.MatchupResult, days []freezeframe.ArchiveDay, streak int, now time.Time) View {
@@ -38,10 +40,9 @@ func buildView(votes []vote.MatchupResult, days []freezeframe.ArchiveDay, streak
 	today := now.UTC().Format(time.DateOnly)
 	total := 0
 	for _, d := range days {
-		card := DayCard{Date: d.Date, Label: d.Date, Today: d.Date == today, Score: d.Score}
+		card := DayCard{Date: d.Date, Today: d.Date == today, Score: d.Score}
 		if t, err := time.Parse(time.DateOnly, d.Date); err == nil {
-			card.Weekday = t.Format("Mon")
-			card.Label = t.Format("2 Jan 2006")
+			card.Day = t
 		}
 		switch {
 		case d.Finished:
@@ -55,14 +56,15 @@ func buildView(votes []vote.MatchupResult, days []freezeframe.ArchiveDay, streak
 			card.Status = "missed"
 		}
 		for i := range reelsPerGame {
-			slot := ReelSlot{State: "open", Title: fmt.Sprintf("Reel %d · not played", i+1)}
+			slot := ReelSlot{State: "open", Reel: i + 1}
 			if i < len(d.Outcomes) {
 				o := d.Outcomes[i]
+				slot = ReelSlot{State: "miss", Reel: o.Reel, Points: o.Points, Takes: o.Takes}
 				if o.Correct {
-					title := fmt.Sprintf("Reel %d · %s · %d pts in %d takes", o.Reel, o.Film, o.Points, o.Takes)
-					slot = ReelSlot{State: "hit", Title: title}
-				} else {
-					slot = ReelSlot{State: "miss", Title: fmt.Sprintf("Reel %d · %s · unsolved", o.Reel, o.Film)}
+					slot.State = "hit"
+				}
+				if o.Reel >= 1 && o.Reel <= len(d.Answers) {
+					slot.Film = d.Answers[o.Reel-1]
 				}
 			}
 			card.Reels = append(card.Reels, slot)

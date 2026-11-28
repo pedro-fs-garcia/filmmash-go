@@ -44,6 +44,9 @@ func seedIsolationGame(
 		}
 		for o := range freezeframe.OptionsPerReel {
 			option := film.Film{Id: answer.Id + o, Title: fmt.Sprintf("Isolation film %d", answer.Id+o)}
+			if o%2 == 0 {
+				option.TitlePtBR = fmt.Sprintf("Filme de isolamento %d", option.Id)
+			}
 			reel.Alternatives = append(reel.Alternatives, freezeframe.Alternative{Seq: int16(o + 1), Film: option})
 			films = append(films, option)
 		}
@@ -250,15 +253,57 @@ func TestLeaderboardShowsAliasesNotAccountIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 	digest := sha256.Sum256([]byte(alice.String()))
-	alias := fmt.Sprintf("Film fan %x", digest[:4])
+	alias := fmt.Sprintf("%x", digest[:4])
 	found := false
 	for _, l := range board.Leaders {
-		if strings.Contains(l.Name, alice.String()) {
-			t.Fatalf("leaderboard exposes an account id: %q", l.Name)
+		if strings.Contains(l.Alias, alice.String()) {
+			t.Fatalf("leaderboard exposes an account id: %q", l.Alias)
 		}
-		found = found || l.Name == alias
+		found = found || l.Alias == alias
 	}
 	if !found {
 		t.Fatalf("leaderboard has no entry %q for the finished play", alias)
+	}
+}
+
+func TestGamesAndHistoryCarryBrazilianTitles(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	service := newIsolationService()
+	day := time.Date(1999, 12, 6, 0, 0, 0, 0, time.UTC)
+	seeded := seedIsolationGame(t, ctx, service, 970500, day)
+
+	g, err := service.GetGameForDay(ctx, day, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, reel := range g.Reels {
+		if want := fmt.Sprintf("Filme de isolamento %d", reel.Film.Id); reel.Film.TitlePtBR != want {
+			t.Fatalf("reel %d answer pt-BR title = %q, want %q", reel.Seq, reel.Film.TitlePtBR, want)
+		}
+		for _, a := range reel.Alternatives {
+			want := ""
+			if (a.Film.Id-reel.Film.Id)%2 == 0 {
+				want = fmt.Sprintf("Filme de isolamento %d", a.Film.Id)
+			}
+			if a.Film.TitlePtBR != want {
+				t.Fatalf("alternative %d pt-BR title = %q, want %q", a.Film.Id, a.Film.TitlePtBR, want)
+			}
+		}
+	}
+
+	alice := newUser(t, ctx)
+	key := playerKey(t, ctx, service, uuid.New(), &alice)
+	reel := seeded.Reels[0]
+	if _, err = service.SubmitTake(ctx, seeded, key, &alice, reel.ID, option(reel, true), 1); err != nil {
+		t.Fatal(err)
+	}
+	d := historyDay(t, ctx, service, alice, day)
+	if len(d.Answers) != freezeframe.ReelsPerGame {
+		t.Fatalf("history has %d answers, want %d", len(d.Answers), freezeframe.ReelsPerGame)
+	}
+	first := d.Answers[0]
+	if first.Title != "Isolation film 970500" || first.TitlePtBR != "Filme de isolamento 970500" {
+		t.Fatalf("history answer for reel 1 = %q / %q", first.Title, first.TitlePtBR)
 	}
 }

@@ -31,14 +31,15 @@ SELECT id, valid_at FROM games WHERE id = sqlc.arg(game_id);
 SELECT id FROM games WHERE valid_at = sqlc.arg(valid_at) AND active ORDER BY id LIMIT 1;
 
 -- name: GetGameReels :many
-SELECT r.id, r.seq, f.id AS film_id, f.title AS film_title, f.release_year AS film_year
+SELECT r.id, r.seq, f.id AS film_id, f.title AS film_title, f.title_pt_br AS film_title_pt_br, f.release_year AS film_year
 FROM reels r
 JOIN films f ON f.id = r.film_id
 WHERE r.game_id = sqlc.arg(game_id)
 ORDER BY r.seq;
 
 -- name: GetReelAlternatives :many
-SELECT a.id, a.reel_id, a.seq, f.id AS film_id, f.title AS film_title, f.release_year AS film_year
+SELECT a.id, a.reel_id, a.seq, f.id AS film_id, f.title AS film_title, f.title_pt_br AS film_title_pt_br,
+       f.release_year AS film_year
 FROM reel_alternatives a
 JOIN reels r ON r.id = a.reel_id
 JOIN films f ON f.id = a.film_id
@@ -137,7 +138,11 @@ SELECT g.valid_at,
        COALESCE(p.finished, false)::bool AS finished,
        (p.id IS NOT NULL)::bool AS started,
        COALESCE(p.progress, '{}'::jsonb)::jsonb AS progress,
-       p.finished_at
+       p.finished_at,
+       ARRAY(SELECT f.title FROM reels r JOIN films f ON f.id = r.film_id
+             WHERE r.game_id = g.id ORDER BY r.seq)::text[] AS titles,
+       ARRAY(SELECT COALESCE(f.title_pt_br, '') FROM reels r JOIN films f ON f.id = r.film_id
+             WHERE r.game_id = g.id ORDER BY r.seq)::text[] AS titles_pt_br
 FROM games g
 LEFT JOIN freeze_frame_plays p ON p.game_id = g.id AND p.user_id = sqlc.arg(user_id)::uuid
 WHERE g.active AND g.valid_at <= sqlc.arg(until_day)

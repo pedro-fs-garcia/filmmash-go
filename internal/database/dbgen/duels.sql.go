@@ -48,10 +48,12 @@ inserted_duel AS (
     RETURNING duels.id AS duel_id, film_a_id, film_b_id
 )
 SELECT i.duel_id,
-    fa.id AS film_a_id, fa.title AS film_a_title, fa.release_year AS film_a_release_year,
+    fa.id AS film_a_id, fa.title AS film_a_title, fa.title_pt_br AS film_a_title_pt_br,
+    fa.release_year AS film_a_release_year,
     fa.image_path AS film_a_image_path, fa.rating AS film_a_rating,
     da.id AS director_a_id, da.name AS director_a_name,
-    fb.id AS film_b_id, fb.title AS film_b_title, fb.release_year AS film_b_release_year,
+    fb.id AS film_b_id, fb.title AS film_b_title, fb.title_pt_br AS film_b_title_pt_br,
+    fb.release_year AS film_b_release_year,
     fb.image_path AS film_b_image_path, fb.rating AS film_b_rating,
     db.id AS director_b_id, db.name AS director_b_name
 FROM inserted_duel i
@@ -69,6 +71,7 @@ type ComposeDuelRow struct {
 	DuelID           uuid.UUID
 	FilmAID          int32
 	FilmATitle       string
+	FilmATitlePtBr   *string
 	FilmAReleaseYear int16
 	FilmAImagePath   *string
 	FilmARating      float64
@@ -76,6 +79,7 @@ type ComposeDuelRow struct {
 	DirectorAName    string
 	FilmBID          int32
 	FilmBTitle       string
+	FilmBTitlePtBr   *string
 	FilmBReleaseYear int16
 	FilmBImagePath   *string
 	FilmBRating      float64
@@ -90,6 +94,7 @@ func (q *Queries) ComposeDuel(ctx context.Context, arg ComposeDuelParams) (Compo
 		&i.DuelID,
 		&i.FilmAID,
 		&i.FilmATitle,
+		&i.FilmATitlePtBr,
 		&i.FilmAReleaseYear,
 		&i.FilmAImagePath,
 		&i.FilmARating,
@@ -97,6 +102,7 @@ func (q *Queries) ComposeDuel(ctx context.Context, arg ComposeDuelParams) (Compo
 		&i.DirectorAName,
 		&i.FilmBID,
 		&i.FilmBTitle,
+		&i.FilmBTitlePtBr,
 		&i.FilmBReleaseYear,
 		&i.FilmBImagePath,
 		&i.FilmBRating,
@@ -125,10 +131,12 @@ WITH inserted_duel AS (
     RETURNING id AS duel_id, film_a_id, film_b_id
 )
 SELECT i.duel_id,
-    fa.id AS film_a_id, fa.title AS film_a_title, fa.release_year AS film_a_release_year,
+    fa.id AS film_a_id, fa.title AS film_a_title, fa.title_pt_br AS film_a_title_pt_br,
+    fa.release_year AS film_a_release_year,
     fa.image_path AS film_a_image_path, fa.rating AS film_a_rating,
     da.id AS director_a_id, da.name AS director_a_name,
-    fb.id AS film_b_id, fb.title AS film_b_title, fb.release_year AS film_b_release_year,
+    fb.id AS film_b_id, fb.title AS film_b_title, fb.title_pt_br AS film_b_title_pt_br,
+    fb.release_year AS film_b_release_year,
     fb.image_path AS film_b_image_path, fb.rating AS film_b_rating,
     db.id AS director_b_id, db.name AS director_b_name
 FROM inserted_duel i
@@ -145,6 +153,7 @@ type CreateDuelRow struct {
 	DuelID           uuid.UUID
 	FilmAID          int32
 	FilmATitle       string
+	FilmATitlePtBr   *string
 	FilmAReleaseYear int16
 	FilmAImagePath   *string
 	FilmARating      float64
@@ -152,6 +161,7 @@ type CreateDuelRow struct {
 	DirectorAName    string
 	FilmBID          int32
 	FilmBTitle       string
+	FilmBTitlePtBr   *string
 	FilmBReleaseYear int16
 	FilmBImagePath   *string
 	FilmBRating      float64
@@ -166,6 +176,7 @@ func (q *Queries) CreateDuel(ctx context.Context, arg CreateDuelParams) (CreateD
 		&i.DuelID,
 		&i.FilmAID,
 		&i.FilmATitle,
+		&i.FilmATitlePtBr,
 		&i.FilmAReleaseYear,
 		&i.FilmAImagePath,
 		&i.FilmARating,
@@ -173,6 +184,7 @@ func (q *Queries) CreateDuel(ctx context.Context, arg CreateDuelParams) (CreateD
 		&i.DirectorAName,
 		&i.FilmBID,
 		&i.FilmBTitle,
+		&i.FilmBTitlePtBr,
 		&i.FilmBReleaseYear,
 		&i.FilmBImagePath,
 		&i.FilmBRating,
@@ -248,7 +260,7 @@ func (q *Queries) FindCandidates(ctx context.Context, arg FindCandidatesParams) 
 }
 
 const getDuelFilms = `-- name: GetDuelFilms :many
-SELECT films.id, films.title, films.release_year, films.image_path, films.rating,
+SELECT films.id, films.title, films.title_pt_br, films.release_year, films.image_path, films.rating,
     directors.id AS director_id, directors.name AS director_name
 FROM films
 JOIN directors ON films.director_id = directors.id
@@ -260,6 +272,7 @@ ORDER BY films.id <> duels.film_a_id
 type GetDuelFilmsRow struct {
 	ID           int32
 	Title        string
+	TitlePtBr    *string
 	ReleaseYear  int16
 	ImagePath    *string
 	Rating       float64
@@ -279,6 +292,7 @@ func (q *Queries) GetDuelFilms(ctx context.Context, id uuid.UUID) ([]GetDuelFilm
 		if err := rows.Scan(
 			&i.ID,
 			&i.Title,
+			&i.TitlePtBr,
 			&i.ReleaseYear,
 			&i.ImagePath,
 			&i.Rating,
@@ -352,7 +366,7 @@ func (q *Queries) InsertDuel(ctx context.Context, arg InsertDuelParams) (uuid.UU
 }
 
 const selectRandomFilms = `-- name: SelectRandomFilms :many
-SELECT films.id, films.title, films.release_year, films.image_path, films.rating,
+SELECT films.id, films.title, films.title_pt_br, films.release_year, films.image_path, films.rating,
     directors.id AS director_id, directors.name AS director_name
 FROM films
 JOIN directors ON films.director_id = directors.id
@@ -362,6 +376,7 @@ ORDER BY RANDOM() LIMIT 2
 type SelectRandomFilmsRow struct {
 	ID           int32
 	Title        string
+	TitlePtBr    *string
 	ReleaseYear  int16
 	ImagePath    *string
 	Rating       float64
@@ -381,6 +396,7 @@ func (q *Queries) SelectRandomFilms(ctx context.Context) ([]SelectRandomFilmsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Title,
+			&i.TitlePtBr,
 			&i.ReleaseYear,
 			&i.ImagePath,
 			&i.Rating,

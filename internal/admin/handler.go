@@ -73,9 +73,9 @@ func (h *Handler) ListUsersPaginatedHandler(w http.ResponseWriter, r *http.Reque
 
 	buf := bytes.Buffer{}
 	if r.Header.Get("HX-Request") == "true" {
-		err = view.TemplateCache["adminUsers"].ExecuteTemplate(&buf, "adminUsers", resp)
+		err = view.TemplateCache["adminUsers"].For(ctx).ExecuteTemplate(&buf, "adminUsers", resp)
 	} else {
-		err = view.TemplateCache["adminDashboardPage"].ExecuteTemplate(&buf, "base", resp)
+		err = view.TemplateCache["adminDashboardPage"].For(ctx).ExecuteTemplate(&buf, "base", resp)
 	}
 	if err != nil {
 		log.ErrorContext(ctx, "Failed to render HTML template", slog.String("error", err.Error()))
@@ -126,7 +126,7 @@ func (h *Handler) SearchFilmOnTmdbHandler(w http.ResponseWriter, r *http.Request
 	}
 
 	buf := bytes.Buffer{}
-	err = view.TemplateCache["adminTmdbResults"].ExecuteTemplate(&buf, "adminTmdbResults", data)
+	err = view.TemplateCache["adminTmdbResults"].For(ctx).ExecuteTemplate(&buf, "adminTmdbResults", data)
 	if err != nil {
 		log.ErrorContext(ctx, "Failed to render HTML template", slog.String("error", err.Error()))
 		http.Error(w, "Error mounting HTML file", http.StatusInternalServerError)
@@ -171,6 +171,7 @@ func (h *Handler) AddTmdbFilmHandler(w http.ResponseWriter, r *http.Request) {
 		ImdbId:      movie.ImdbId,
 		Id:          movie.Id,
 		Title:       movie.Title,
+		TitlePtBR:   movie.TitlePtBR,
 		Year:        release_year,
 		ImagePath:   movie.PosterPath,
 		Popularity:  float64(movie.Popularity),
@@ -193,7 +194,7 @@ func (h *Handler) AddTmdbFilmHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	buf := bytes.Buffer{}
-	err = view.TemplateCache["adminTmdbAddResult"].ExecuteTemplate(&buf, "adminTmdbAddResult", result)
+	err = view.TemplateCache["adminTmdbAddResult"].For(ctx).ExecuteTemplate(&buf, "adminTmdbAddResult", result)
 	if err != nil {
 		log.ErrorContext(ctx, "Failed to render HTML template", slog.String("error", err.Error()))
 		http.Error(w, "Error mounting HTML file", http.StatusInternalServerError)
