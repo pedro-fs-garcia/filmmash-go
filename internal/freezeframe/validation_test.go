@@ -107,14 +107,14 @@ func TestReelValidation(t *testing.T) {
 	t.Parallel()
 
 	t.Run("valid reel", func(t *testing.T) {
-		r := BuildValidReel(3)
+		r := BuildValidReel(3, 0)
 		if err := r.Validate(); err != nil {
 			t.Fatalf("got %v, wanted no error", err)
 		}
 	})
 
 	t.Run("invalid seq", func(t *testing.T) {
-		r := BuildValidReel(3)
+		r := BuildValidReel(3, 0)
 		r.Seq = 9
 		err := r.Validate()
 		if err == nil {
@@ -126,7 +126,7 @@ func TestReelValidation(t *testing.T) {
 	})
 
 	t.Run("missing film", func(t *testing.T) {
-		r := BuildValidReel(3)
+		r := BuildValidReel(3, 0)
 		r.Film = film.Film{}
 		err := r.Validate()
 		if err == nil {
@@ -138,7 +138,7 @@ func TestReelValidation(t *testing.T) {
 	})
 
 	t.Run("wrong reel_frame count", func(t *testing.T) {
-		r := BuildValidReel(3)
+		r := BuildValidReel(3, 0)
 		r.ReelFrames = r.ReelFrames[:3]
 		err := r.Validate()
 		if err == nil {
@@ -150,7 +150,7 @@ func TestReelValidation(t *testing.T) {
 	})
 
 	t.Run("reel_frames out of order", func(t *testing.T) {
-		r := BuildValidReel(3)
+		r := BuildValidReel(3, 0)
 		r.ReelFrames[0].Seq, r.ReelFrames[1].Seq = r.ReelFrames[1].Seq, r.ReelFrames[0].Seq
 		err := r.Validate()
 		if err == nil {
@@ -162,7 +162,7 @@ func TestReelValidation(t *testing.T) {
 	})
 
 	t.Run("frame from another film", func(t *testing.T) {
-		r := BuildValidReel(3)
+		r := BuildValidReel(3, 0)
 		r.ReelFrames[2].Frame.FilmID = 99999
 		err := r.Validate()
 		if err == nil {
@@ -174,7 +174,7 @@ func TestReelValidation(t *testing.T) {
 	})
 
 	t.Run("duplicate frame image", func(t *testing.T) {
-		r := BuildValidReel(3)
+		r := BuildValidReel(3, 0)
 		r.ReelFrames[1].Frame.ImagePath = r.ReelFrames[0].Frame.ImagePath
 		err := r.Validate()
 		if err == nil {
@@ -186,7 +186,7 @@ func TestReelValidation(t *testing.T) {
 	})
 
 	t.Run("wrong alternative count", func(t *testing.T) {
-		r := BuildValidReel(3)
+		r := BuildValidReel(3, 0)
 		r.Alternatives = r.Alternatives[:3]
 		err := r.Validate()
 		if err == nil {
@@ -198,7 +198,7 @@ func TestReelValidation(t *testing.T) {
 	})
 
 	t.Run("alternatives out of order", func(t *testing.T) {
-		r := BuildValidReel(3)
+		r := BuildValidReel(3, 0)
 		r.Alternatives[0].Seq, r.Alternatives[1].Seq = r.Alternatives[1].Seq, r.Alternatives[0].Seq
 		err := r.Validate()
 		if err == nil {
@@ -210,7 +210,7 @@ func TestReelValidation(t *testing.T) {
 	})
 
 	t.Run("no right answer", func(t *testing.T) {
-		r := BuildValidReel(3)
+		r := BuildValidReel(3, 0)
 		r.Alternatives[0].Film = BuildFilm(9999)
 		err := r.Validate()
 		if err == nil {
@@ -222,7 +222,7 @@ func TestReelValidation(t *testing.T) {
 	})
 
 	t.Run("duplicate alternative film", func(t *testing.T) {
-		r := BuildValidReel(3)
+		r := BuildValidReel(3, 0)
 		r.Alternatives[3].Film = r.Alternatives[2].Film
 		err := r.Validate()
 		if err == nil {
