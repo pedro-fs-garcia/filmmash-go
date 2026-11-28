@@ -185,3 +185,6 @@ JOIN films f ON f.id = r.film_id
 WHERE g.active AND g.valid_at BETWEEN sqlc.arg(from_day) AND sqlc.arg(to_day)
 GROUP BY g.id, g.valid_at
 ORDER BY g.valid_at;
+
+-- name: DeleteGuestPlays :exec
+DELETE FROM freeze_frame_plays WHERE player_key = sqlc.arg(guest_key);

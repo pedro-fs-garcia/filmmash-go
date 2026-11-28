@@ -353,6 +353,13 @@ func (r *repository) AdoptGuestPlays(ctx context.Context, userKey string, userID
 	return nil
 }
 
+func (r *repository) DeleteGuestPlays(ctx context.Context, guestKey string) error {
+	if err := r.queries(ctx).DeleteGuestPlays(ctx, guestKey); err != nil {
+		return database.ParseDBError("deleting guest plays", err)
+	}
+	return nil
+}
+
 func (r *repository) EnsurePlay(ctx context.Context, gameID int32, playerKey string, userID *uuid.UUID) error {
 	err := r.queries(ctx).EnsurePlay(ctx, dbgen.EnsurePlayParams{GameID: gameID, PlayerKey: playerKey, UserID: userID})
 	if err != nil {

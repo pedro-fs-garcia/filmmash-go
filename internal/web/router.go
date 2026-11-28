@@ -50,7 +50,7 @@ func NewRouter(
 		r.Route("/auth", func(r chi.Router) {
 			r.Get("/login", authHandler.LoginHandler)
 			r.Get("/callback", authHandler.CallbackHandler)
-			r.Get("/logout", authHandler.LogoutHandler)
+			r.Post("/logout", authHandler.LogoutHandler)
 		})
 
 		r.Route("/ui", func(r chi.Router) {

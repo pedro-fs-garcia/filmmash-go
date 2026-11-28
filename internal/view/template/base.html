@@ -563,7 +563,8 @@
             box-shadow: 0 14px 32px rgba(0, 0, 0, 0.6);
         }
 
-        .user-menu-options a {
+        .user-menu-options a,
+        .user-menu-options button {
             color: var(--ivory);
             text-decoration: none;
             padding: 0.6rem 0.9rem;
@@ -571,11 +572,23 @@
             transition: color 0.2s ease;
         }
 
-        .user-menu-options a + a {
+        .user-menu-options form { margin: 0; }
+
+        .user-menu-options button {
+            width: 100%;
+            font: inherit;
+            text-align: left;
+            background: none;
+            border: 0;
+            cursor: pointer;
+        }
+
+        .user-menu-options > * + * {
             border-top: 1px solid var(--line);
         }
 
-        .user-menu-options a:hover {
+        .user-menu-options a:hover,
+        .user-menu-options button:hover {
             color: var(--gold-bright);
         }
 
@@ -2269,7 +2282,9 @@
                 <div class="user-menu-options">
                     <a href="/user/console">Console</a>
                     <a href="/admin" data-admin-link hidden>Admin</a>
-                    <a href="/auth/logout">Logout</a>
+                    <form method="post" action="/auth/logout">
+                        <button type="submit">Logout</button>
+                    </form>
                 </div>
             </details>
         </div>

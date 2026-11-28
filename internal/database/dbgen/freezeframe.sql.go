@@ -90,6 +90,15 @@ func (q *Queries) CountCuratedFrames(ctx context.Context, arg CountCuratedFrames
 	return column_1, err
 }
 
+const deleteGuestPlays = `-- name: DeleteGuestPlays :exec
+DELETE FROM freeze_frame_plays WHERE player_key = $1
+`
+
+func (q *Queries) DeleteGuestPlays(ctx context.Context, guestKey string) error {
+	_, err := q.db.Exec(ctx, deleteGuestPlays, guestKey)
+	return err
+}
+
 const ensurePlay = `-- name: EnsurePlay :exec
 INSERT INTO freeze_frame_plays (game_id, player_key, user_id)
 VALUES ($1, $2, $3)

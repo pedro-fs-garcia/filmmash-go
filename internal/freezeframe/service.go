@@ -426,7 +426,13 @@ func (s *Service) ResolvePlayer(ctx context.Context, deviceToken uuid.UUID, user
 		return guestKey, nil
 	}
 	userKey := "user:" + userID.String()
-	if err := s.repo.AdoptGuestPlays(ctx, userKey, *userID, guestKey); err != nil {
+	err := s.txManager.ExecTx(ctx, func(txCtx context.Context) error {
+		if err := s.repo.AdoptGuestPlays(txCtx, userKey, *userID, guestKey); err != nil {
+			return err
+		}
+		return s.repo.DeleteGuestPlays(txCtx, guestKey)
+	})
+	if err != nil {
 		return "", err
 	}
 	return userKey, nil
