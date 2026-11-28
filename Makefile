@@ -40,7 +40,7 @@ test-db-up: ## Start the postgres container the tests need
 	docker compose --profile development -f docker-compose.yaml -f docker-compose.dev.yaml up -d --wait postgres
 
 migrate-test-db: ## Apply migrations to the test database
-	goose -env=".env.test" up -count=1
+	goose -env=".env.test" up
 	# docker exec filmmash-go-postgres-1 goose -dir /migrations postgres "postgres://localhost/filmmash_db_test" up
 
 create-test-db: ## Create the test database if it does not exist
