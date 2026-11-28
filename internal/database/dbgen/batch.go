@@ -19,17 +19,17 @@ var (
 const insertFilmBatch = `-- name: InsertFilmBatch :batchone
 WITH new_director AS (
     INSERT INTO directors (id, name)
-    VALUES ($8, $9)
+    VALUES ($9, $10)
     ON CONFLICT DO NOTHING
     RETURNING id AS director_id
 ),
 director AS (
     SELECT director_id FROM new_director
     UNION ALL
-    SELECT id AS director_id FROM directors WHERE id = $8
+    SELECT id AS director_id FROM directors WHERE id = $9
 )
-INSERT INTO films (id, title, release_year, director_id, image_path, rating, popularity, vote_average)
-SELECT $1, $2, $3, director_id, $4, $5, $6, $7 FROM director
+INSERT INTO films (id, title, release_year, director_id, image_path, rating, popularity, vote_average, imdb_id)
+SELECT $1, $2, $3, director_id, $4, $5, $6, $7, $8 FROM director
 ON CONFLICT DO NOTHING
 RETURNING id
 `
@@ -48,6 +48,7 @@ type InsertFilmBatchParams struct {
 	Rating       float64
 	Popularity   float64
 	VoteAverage  float64
+	ImdbID       *string
 	DirectorID   int32
 	DirectorName string
 }
@@ -63,6 +64,7 @@ func (q *Queries) InsertFilmBatch(ctx context.Context, arg []InsertFilmBatchPara
 			a.Rating,
 			a.Popularity,
 			a.VoteAverage,
+			a.ImdbID,
 			a.DirectorID,
 			a.DirectorName,
 		}
@@ -91,6 +93,227 @@ func (b *InsertFilmBatchBatchResults) QueryRow(f func(int, int32, error)) {
 }
 
 func (b *InsertFilmBatchBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
+
+const insertFrames = `-- name: InsertFrames :batchone
+INSERT INTO frames (film_id, image_path)
+VALUES ($1, $2)
+ON CONFLICT (image_path) DO UPDATE SET image_path = EXCLUDED.image_path
+RETURNING id
+`
+
+type InsertFramesBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type InsertFramesParams struct {
+	FilmID    int32
+	ImagePath string
+}
+
+func (q *Queries) InsertFrames(ctx context.Context, arg []InsertFramesParams) *InsertFramesBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []interface{}{
+			a.FilmID,
+			a.ImagePath,
+		}
+		batch.Queue(insertFrames, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &InsertFramesBatchResults{br, len(arg), false}
+}
+
+func (b *InsertFramesBatchResults) QueryRow(f func(int, int32, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		var id int32
+		if b.closed {
+			if f != nil {
+				f(t, id, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		row := b.br.QueryRow()
+		err := row.Scan(&id)
+		if f != nil {
+			f(t, id, err)
+		}
+	}
+}
+
+func (b *InsertFramesBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
+
+const insertReelAlternatives = `-- name: InsertReelAlternatives :batchone
+INSERT INTO reel_alternatives (reel_id, film_id, seq)
+VALUES ($1, $2, $3)
+RETURNING id
+`
+
+type InsertReelAlternativesBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type InsertReelAlternativesParams struct {
+	ReelID int32
+	FilmID int32
+	Seq    int16
+}
+
+func (q *Queries) InsertReelAlternatives(ctx context.Context, arg []InsertReelAlternativesParams) *InsertReelAlternativesBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []interface{}{
+			a.ReelID,
+			a.FilmID,
+			a.Seq,
+		}
+		batch.Queue(insertReelAlternatives, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &InsertReelAlternativesBatchResults{br, len(arg), false}
+}
+
+func (b *InsertReelAlternativesBatchResults) QueryRow(f func(int, int32, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		var id int32
+		if b.closed {
+			if f != nil {
+				f(t, id, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		row := b.br.QueryRow()
+		err := row.Scan(&id)
+		if f != nil {
+			f(t, id, err)
+		}
+	}
+}
+
+func (b *InsertReelAlternativesBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
+
+const insertReelFrames = `-- name: InsertReelFrames :batchone
+INSERT INTO reel_frames (reel_id, frame_id, difficulty, seq)
+VALUES ($1, $2, $3, $4)
+RETURNING id
+`
+
+type InsertReelFramesBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type InsertReelFramesParams struct {
+	ReelID     int32
+	FrameID    int32
+	Difficulty int16
+	Seq        int16
+}
+
+func (q *Queries) InsertReelFrames(ctx context.Context, arg []InsertReelFramesParams) *InsertReelFramesBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []interface{}{
+			a.ReelID,
+			a.FrameID,
+			a.Difficulty,
+			a.Seq,
+		}
+		batch.Queue(insertReelFrames, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &InsertReelFramesBatchResults{br, len(arg), false}
+}
+
+func (b *InsertReelFramesBatchResults) QueryRow(f func(int, int32, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		var id int32
+		if b.closed {
+			if f != nil {
+				f(t, id, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		row := b.br.QueryRow()
+		err := row.Scan(&id)
+		if f != nil {
+			f(t, id, err)
+		}
+	}
+}
+
+func (b *InsertReelFramesBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
+
+const insertReels = `-- name: InsertReels :batchone
+INSERT INTO reels (game_id, film_id, seq)
+VALUES ($1, $2, $3)
+RETURNING id
+`
+
+type InsertReelsBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type InsertReelsParams struct {
+	GameID int32
+	FilmID int32
+	Seq    int16
+}
+
+func (q *Queries) InsertReels(ctx context.Context, arg []InsertReelsParams) *InsertReelsBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []interface{}{
+			a.GameID,
+			a.FilmID,
+			a.Seq,
+		}
+		batch.Queue(insertReels, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &InsertReelsBatchResults{br, len(arg), false}
+}
+
+func (b *InsertReelsBatchResults) QueryRow(f func(int, int32, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		var id int32
+		if b.closed {
+			if f != nil {
+				f(t, id, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		row := b.br.QueryRow()
+		err := row.Scan(&id)
+		if f != nil {
+			f(t, id, err)
+		}
+	}
+}
+
+func (b *InsertReelsBatchResults) Close() error {
 	b.closed = true
 	return b.br.Close()
 }

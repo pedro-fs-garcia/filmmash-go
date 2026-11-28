@@ -1,0 +1,76 @@
+{{ template "base" . }}
+{{ define "content" }}
+<div class="ff-admin">
+    <header class="ff-admin-head">
+        <p class="ff-admin-eyebrow">Freeze Frame · Admin</p>
+        <h1>Curation</h1>
+        <nav class="ff-admin-tabs" aria-label="Freeze Frame admin">
+            <a href="/admin/freezeframe" aria-current="page">Curation</a>
+            <a href="/admin/freezeframe/schedule">Schedule</a>
+        </nav>
+    </header>
+
+    <a class="ff-admin-back" href="/admin/freezeframe">← All films</a>
+
+    {{ if .Message }}<p class="ff-admin-notice" role="status">{{ .Message }}</p>{{ end }}
+    {{ if .Error }}<p class="ff-admin-notice is-error" role="alert">{{ .Error }}</p>{{ end }}
+
+    <section class="ff-film-head">
+        <div>
+            <h2 class="ff-film-name">{{ .Title }} <span class="ff-admin-year">{{ .Year }}</span></h2>
+            <p class="ff-admin-hint">
+                {{ if .Schedulable }}Ready to schedule.
+                {{ else if .Frames }}Missing {{ if eq (len .Missing) 1 }}difficulty{{ else }}difficulties{{ end }} {{ range $i, $rank := .Missing }}{{ if $i }}, {{ end }}{{ $rank }}{{ end }}.
+                {{ else }}No stills imported yet.{{ end }}
+            </p>
+        </div>
+        <ol class="ff-coverage" aria-label="Difficulties covered">
+            {{ range .Ranks }}
+            <li class="{{ if .Covered }}is-covered{{ end }}">
+                <span class="ff-coverage-mark" aria-hidden="true">{{ if .Covered }}✓{{ else }}–{{ end }}</span>
+                {{ .Label }}<span class="sr-only">{{ if .Covered }}, covered{{ else }}, missing{{ end }}</span>
+            </li>
+            {{ end }}
+        </ol>
+    </section>
+
+    {{ if not .Frames }}
+    <section class="ff-admin-empty-state">
+        <p>Import this film's stills from TMDB to start curating it.</p>
+        <form method="post" action="/admin/freezeframe/films/{{ .ID }}/import">
+            <button class="ff-cta" type="submit">Import stills from TMDB</button>
+        </form>
+    </section>
+    {{ else }}
+    <p class="ff-admin-hint">
+        Give each usable still a difficulty, from 1 (hardest) to {{ len .Ranks }} (easiest).
+        Stills marked “Not used” never appear in games. Several stills can share a difficulty; each game picks one of them at random.
+    </p>
+    <form method="post" action="/admin/freezeframe/films/{{ .ID }}/curation" class="ff-curation">
+        <div class="ff-stills">
+            {{ range $frame := .Frames }}
+            <figure class="ff-still-card">
+                <img src="https://image.tmdb.org/t/p/w300{{ $frame.Path }}" alt="Still {{ $frame.ID }}" loading="lazy" width="300" height="169">
+                <fieldset class="ff-rank-picker">
+                    <legend class="sr-only">Difficulty for still {{ $frame.ID }}</legend>
+                    <label><input type="radio" name="order_{{ $frame.ID }}" value="0" {{ if eq $frame.Order 0 }}checked{{ end }}><span>Not used</span></label>
+                    {{ range $.Ranks }}
+                    <label title="{{ .Label }}"><input type="radio" name="order_{{ $frame.ID }}" value="{{ .Rank }}" {{ if eq $frame.Order .Rank }}checked{{ end }}><span>{{ .Rank }}</span></label>
+                    {{ end }}
+                </fieldset>
+            </figure>
+            {{ end }}
+        </div>
+        <div class="ff-curation-bar">
+            <label class="ff-review"><input type="checkbox" name="reviewed" value="yes" required> I checked these stills: no titles, credits or answer-revealing text.</label>
+            <button class="ff-cta" type="submit">Save curation</button>
+        </div>
+    </form>
+    <form method="post" action="/admin/freezeframe/films/{{ .ID }}/import" class="ff-admin-secondary">
+        <button class="ff-admin-link" type="submit">Check TMDB for new stills</button>
+    </form>
+    {{ end }}
+
+    <p class="ff-attribution">Images supplied by TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+</div>
+{{ end }}

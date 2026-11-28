@@ -139,3 +139,11 @@ func (s *Service) InsertFilmsJob(
 		}
 	}
 }
+
+func (s *Service) SelectRandomContemporaryFilms(ctx context.Context, limit, filmID int32) ([]FilmView, error) {
+	return s.repo.SelectRandomContemporaryFilms(ctx, limit, filmID)
+}
+
+func (s *Service) LockForUpdate(ctx context.Context, id int32) error {
+	return s.repo.LockForUpdate(ctx, id)
+}

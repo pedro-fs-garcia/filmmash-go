@@ -1,11 +1,16 @@
 package auth
 
 import (
+	"errors"
+	"filmmash/internal/database"
 	"filmmash/internal/middleware"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"slices"
 	"strings"
+	"unicode"
 
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 )
@@ -50,6 +55,18 @@ func NewHandler(
 	}
 }
 
+// isLocalPath accepts only paths on this site; browsers read "\" as "/" and drop control characters.
+func isLocalPath(p string) bool {
+	if !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || strings.ContainsRune(p, '\\') {
+		return false
+	}
+	if strings.IndexFunc(p, unicode.IsControl) >= 0 {
+		return false
+	}
+	u, err := url.Parse(p)
+	return err == nil && u.Scheme == "" && u.Host == ""
+}
+
 func (h *Handler) LoginHandler(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	reqId := middleware.GetRequestID(ctx)
@@ -62,7 +79,7 @@ func (h *Handler) LoginHandler(w http.ResponseWriter, r *http.Request) {
 	if returnTo == "" {
 		returnTo = "/"
 	}
-	if !strings.HasPrefix(returnTo, "/") || strings.HasPrefix(returnTo, "//") {
+	if !isLocalPath(returnTo) {
 		log.WarnContext(ctx, "invalid next parameter", slog.String("next", returnTo))
 		http.Error(w, "invalid next parameter", http.StatusBadRequest)
 		return
@@ -102,14 +119,21 @@ func (h *Handler) LogoutHandler(w http.ResponseWriter, r *http.Request) {
 	cookie, err := r.Cookie("session")
 	if err != nil {
 		log.DebugContext(ctx, "Failed to extract session cookie", slog.String("error", err.Error()))
-		http.Redirect(w, r, h.cfg.postLogoutPath, http.StatusFound)
-		http.Error(w, "Failed to verify session cookie", http.StatusBadRequest)
+		http.Redirect(w, r, h.cfg.postLogoutPath, http.StatusSeeOther)
 		return
 	}
 	token := cookie.Value
 	tokenHash := Sha256Hash(token)
 
 	idToken, err := h.service.EndSession(ctx, tokenHash)
+	if errors.Is(err, database.ErrNotFound) {
+		log.InfoContext(ctx, "Session already ended", slog.String("error", err.Error()))
+		DropSessionCookie(w)
+		DropUserNameCookie(w)
+		DropUserAdminCookie(w)
+		http.Redirect(w, r, h.cfg.postLogoutPath, http.StatusSeeOther)
+		return
+	}
 	if err != nil {
 		log.ErrorContext(ctx, "Failed to end session", slog.String("error", err.Error()))
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
@@ -127,7 +151,8 @@ func (h *Handler) LogoutHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	DropSessionCookie(w)
 	DropUserNameCookie(w)
-	http.Redirect(w, r, u.String(), http.StatusFound)
+	DropUserAdminCookie(w)
+	http.Redirect(w, r, u.String(), http.StatusSeeOther)
 }
 
 func (h *Handler) CallbackHandler(w http.ResponseWriter, r *http.Request) {
@@ -188,6 +213,11 @@ func (h *Handler) CallbackHandler(w http.ResponseWriter, r *http.Request) {
 
 	SetSessionCookie(w, session, rawToken)
 	SetUserNameCookie(w, displayName, session.AccessTokenExpiresAt)
+	if slices.Contains(session.Roles, "admin") {
+		SetUserAdminCookie(w, session.AccessTokenExpiresAt)
+	} else {
+		DropUserAdminCookie(w)
+	}
 	ClearOIDCFlowCookie(w)
 	DropReturnToCookie(w)
 	http.Redirect(w, r, returnTo, http.StatusFound)

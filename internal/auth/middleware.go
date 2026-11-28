@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"slices"
 	"time"
 )
@@ -58,6 +59,17 @@ func (s *Service) SessionCtx(next http.Handler) http.Handler {
 func SessionFromContext(ctx context.Context) (Session, bool) {
 	session, ok := ctx.Value(userCtxKey).(Session)
 	return session, ok
+}
+
+// RequireAccount redirects to login, returning to the current page, when there is no session.
+func RequireAccount(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := SessionFromContext(r.Context()); !ok {
+			http.Redirect(w, r, "/auth/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusSeeOther)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func RequiresRole(role string) func(http.Handler) http.Handler {

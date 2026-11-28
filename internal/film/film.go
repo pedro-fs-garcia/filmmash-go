@@ -13,15 +13,22 @@ type Director struct {
 }
 
 type Film struct {
-	Id          int
-	Title       string
-	Year        int
-	Director    Director
-	ImagePath   string
-	Popularity  float64
-	VoteAverage float64
-	Rating      float64
-	Duelcount   int32
+	ImdbId      string   `json:"imdb_id"`
+	Id          int      `json:"id"`
+	Title       string   `json:"title"`
+	Year        int      `json:"year"`
+	Director    Director `json:"director"`
+	ImagePath   string   `json:"image_path"`
+	Popularity  float64  `json:"popularity"`
+	VoteAverage float64  `json:"vote_average"`
+	Rating      float64  `json:"rating"`
+	Duelcount   int32    `json:"duel_count"`
+}
+
+type FilmView struct {
+	Id    int32  `json:"id"`
+	Title string `json:"title"`
+	Year  int16  `json:"year"`
 }
 
 type FilmRating struct {
@@ -83,9 +90,10 @@ func TMDBMovieToFilm(m tmdb.Movie) (Film, error) {
 		return Film{}, err
 	}
 	return Film{
-		Id:    m.Id,
-		Title: m.Title,
-		Year:  release_year,
+		ImdbId: m.ImdbId,
+		Id:     m.Id,
+		Title:  m.Title,
+		Year:   release_year,
 		Director: Director{
 			Id:   m.Director.Id,
 			Name: m.Director.Name,

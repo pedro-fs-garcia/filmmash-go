@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Director struct {
@@ -35,6 +36,59 @@ type Film struct {
 	DuelCount   int32
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	ImdbID      *string
+}
+
+type Frame struct {
+	ID           int32
+	FilmID       int32
+	ImagePath    string
+	CuratedOrder *int16
+	Approved     bool
+	CreatedAt    time.Time
+}
+
+type FreezeFramePlay struct {
+	ID         uuid.UUID
+	GameID     int32
+	PlayerKey  string
+	UserID     *uuid.UUID
+	Progress   []byte
+	Score      int32
+	Finished   bool
+	StartedAt  time.Time
+	FinishedAt *time.Time
+}
+
+type Game struct {
+	ID        int32
+	ValidAt   pgtype.Date
+	CreatedAt time.Time
+	Active    bool
+}
+
+type Reel struct {
+	ID        int32
+	GameID    int32
+	FilmID    int32
+	Seq       int16
+	CreatedAt time.Time
+}
+
+type ReelAlternative struct {
+	ID        int32
+	ReelID    int32
+	FilmID    int32
+	Seq       int16
+	CreatedAt time.Time
+}
+
+type ReelFrame struct {
+	ID         int32
+	ReelID     int32
+	FrameID    int32
+	Difficulty int16
+	Seq        int16
 }
 
 type Session struct {

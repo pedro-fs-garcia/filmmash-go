@@ -8,6 +8,8 @@ import (
 	"filmmash/internal/database"
 	"filmmash/internal/duel"
 	"filmmash/internal/film"
+	"filmmash/internal/freezeframe"
+	"filmmash/internal/history"
 	"filmmash/internal/metrics"
 	"filmmash/internal/tmdb"
 	"filmmash/internal/vote"
@@ -106,6 +108,12 @@ func initRouter(
 	hcfg := auth.NewHandlerConfig("/ui", "/ui/films", cfg.ZitadelBaseURL+"/ui/console/users/me")
 	authHandler := auth.NewHandler(logger, authService, idp, oidcFlowCodec, hcfg)
 
+	freezeFrameRepo := freezeframe.NewRepository(pool)
+	freezeframeService := freezeframe.NewService(logger, freezeFrameRepo, txm, tmdbClient, filmService)
+	freezeFrameHandler := freezeframe.NewHandler(logger, freezeframeService, cfg.AppBaseURL)
+
+	historyHandler := history.NewHandler(logger, listVoteUC, freezeframeService)
+
 	adminRepo := admin.NewRepository(pool)
 	adminService := admin.NewService(adminRepo, idp, zClient, tmdbClient, filmService)
 	adminHandler := admin.NewHandler(logger, adminService, tmdbClient)
@@ -119,6 +127,8 @@ func initRouter(
 		duelHandler,
 		voteHandler,
 		adminHandler,
+		freezeFrameHandler,
+		historyHandler,
 	)
 
 	router.Handle("/metrics", promhttp.HandlerFor(m.Registry, promhttp.HandlerOpts{}))

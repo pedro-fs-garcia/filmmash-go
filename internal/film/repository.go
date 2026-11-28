@@ -15,6 +15,13 @@ type repository struct {
 	pool *pgxpool.Pool
 }
 
+func nullableString(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
 func NewRepository(pool *pgxpool.Pool) *repository {
 	return &repository{
 		pool: pool,
@@ -39,6 +46,9 @@ func filmFromRow(row dbgen.GetFilmRow) Film {
 	if row.ImagePath != nil {
 		f.ImagePath = *row.ImagePath
 	}
+	if row.ImdbID != nil {
+		f.ImdbId = *row.ImdbID
+	}
 	return f
 }
 
@@ -48,6 +58,7 @@ func (r *repository) InsertFilm(ctx context.Context, f *Film) error {
 	}
 	id, err := r.queries(ctx).InsertFilm(ctx, dbgen.InsertFilmParams{
 		ID:           int32(f.Id),
+		ImdbID:       nullableString(f.ImdbId),
 		Title:        f.Title,
 		ReleaseYear:  int16(f.Year),
 		ImagePath:    &f.ImagePath,
@@ -73,6 +84,7 @@ func (r *repository) InsertFilmBatch(ctx context.Context, films []Film) (int32, 
 		}
 		args[i] = dbgen.InsertFilmBatchParams{
 			ID:           int32(f.Id),
+			ImdbID:       nullableString(f.ImdbId),
 			Title:        f.Title,
 			ReleaseYear:  int16(f.Year),
 			ImagePath:    &f.ImagePath,
@@ -236,4 +248,32 @@ func (r *repository) IdsInCatalogue(ctx context.Context, ids []int32) ([]int32, 
 		return nil, database.ParseDBError("querying existing films", err)
 	}
 	return idList, nil
+}
+
+func (r *repository) SelectRandomContemporaryFilms(ctx context.Context, limit, filmID int32) ([]FilmView, error) {
+	rows, err := r.queries(ctx).SelectRandomContemporaryFilms(ctx, dbgen.SelectRandomContemporaryFilmsParams{
+		Results: limit, FilmID: filmID,
+	})
+	if err != nil {
+		return nil, database.ParseDBError(
+			fmt.Sprintf("selecting %d random contemporary films for film (id: %d)", limit, filmID),
+			err,
+		)
+	}
+	films := make([]FilmView, len(rows))
+	for i, row := range rows {
+		films[i] = FilmView{
+			Id:    row.ID,
+			Title: row.Title,
+			Year:  row.ReleaseYear,
+		}
+	}
+	return films, nil
+}
+
+func (r *repository) LockForUpdate(ctx context.Context, id int32) error {
+	if _, err := r.queries(ctx).LockForUpdate(ctx, id); err != nil {
+		return parseDBError(fmt.Sprintf("locking film for update (id: %d)", id), err)
+	}
+	return nil
 }

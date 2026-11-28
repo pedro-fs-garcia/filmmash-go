@@ -5,6 +5,8 @@ import (
 	"filmmash/internal/auth"
 	"filmmash/internal/duel"
 	"filmmash/internal/film"
+	"filmmash/internal/freezeframe"
+	"filmmash/internal/history"
 	"filmmash/internal/metrics"
 	"filmmash/internal/middleware"
 	"filmmash/internal/vote"
@@ -24,6 +26,8 @@ func NewRouter(
 	duelHandler *duel.Handler,
 	voteHandler *vote.Handler,
 	adminHandler *admin.Handler,
+	freezeFrameHandler *freezeframe.Handler,
+	historyHandler *history.Handler,
 ) *chi.Mux {
 	router := chi.NewRouter()
 
@@ -46,7 +50,7 @@ func NewRouter(
 		r.Route("/auth", func(r chi.Router) {
 			r.Get("/login", authHandler.LoginHandler)
 			r.Get("/callback", authHandler.CallbackHandler)
-			r.Get("/logout", authHandler.LogoutHandler)
+			r.Post("/logout", authHandler.LogoutHandler)
 		})
 
 		r.Route("/ui", func(r chi.Router) {
@@ -55,12 +59,33 @@ func NewRouter(
 			r.Get("/films/search", filmHandler.SearchFilmsHandler)
 			r.Get("/film/{id}", filmHandler.FilmHandler)
 			r.Get("/film/votes/{film_id}", voteHandler.ListFilmVotes)
-			r.Get("/my_votes", authService.SessionMiddleware(voteHandler.MyVotesHandler))
+			r.With(authService.SessionCtx, auth.RequireAccount).Get("/history", historyHandler.HistoryHandler)
+			r.Get("/my_votes", redirectTo("/ui/history"))
+
+			r.Route("/freezeframe", func(r chi.Router) {
+				r.Use(authService.SessionCtx)
+				r.Get("/", freezeFrameHandler.GetRound)
+				r.Post("/submit_answer", freezeFrameHandler.SubmitAnswer)
+				r.Post("/next", freezeFrameHandler.NextRound)
+				r.Get("/history", redirectTo("/ui/history"))
+				r.With(auth.RequireAccount).Get("/leaderboard", freezeFrameHandler.Leaderboard)
+			})
+			r.Get("/freeze_frame", func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, "/ui/freezeframe/", http.StatusMovedPermanently)
+			})
+
 			r.Post(
 				"/duel/{duel_id}/result",
 				authService.SessionMiddleware(voteHandler.DuelResultHandler),
 			)
 			r.Get("/duel/from/{film_id}", duelHandler.DuelFromFilm)
+		})
+
+		r.Route("/api", func(r chi.Router) {
+			r.Use(authService.SessionCtx)
+			r.Use(auth.RequiresRole("admin"))
+			r.Post("/freezeframe", freezeFrameHandler.CreateGame)
+			r.Get("/game", freezeFrameHandler.GetTodaysGame)
 		})
 
 		r.Route("/admin", func(r chi.Router) {
@@ -70,6 +95,13 @@ func NewRouter(
 			r.Get("/users", adminHandler.ListUsersPaginatedHandler)
 			r.Get("/films/search", adminHandler.SearchFilmOnTmdbHandler)
 			r.Post("/films/insert_from_tmdb/{id}", adminHandler.AddTmdbFilmHandler)
+			r.Get("/freezeframe", freezeFrameHandler.CurationPage)
+			r.Get("/freezeframe/films", freezeFrameHandler.SearchCurationFilms)
+			r.Get("/freezeframe/films/{film_id}", freezeFrameHandler.FilmCurationPage)
+			r.Post("/freezeframe/films/{film_id}/import", freezeFrameHandler.ImportBackdrops)
+			r.Post("/freezeframe/films/{film_id}/curation", freezeFrameHandler.SaveCuration)
+			r.Get("/freezeframe/schedule", freezeFrameHandler.SchedulePage)
+			r.Post("/freezeframe/schedule", freezeFrameHandler.ScheduleGame)
 		})
 
 		r.Route("/user", func(r chi.Router) {
@@ -79,4 +111,10 @@ func NewRouter(
 	})
 
 	return router
+}
+
+func redirectTo(target string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target, http.StatusMovedPermanently)
+	}
 }

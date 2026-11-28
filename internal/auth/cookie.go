@@ -72,3 +72,24 @@ func DropUserNameCookie(w http.ResponseWriter) {
 		MaxAge: -1,
 	})
 }
+
+// SetUserAdminCookie only controls what the UI shows; admin routes still check the session's role.
+func SetUserAdminCookie(w http.ResponseWriter, expiresAt time.Time) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     "user_admin",
+		Value:    "1",
+		Path:     "/",
+		Secure:   true,
+		MaxAge:   int(time.Until(expiresAt).Seconds()),
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func DropUserAdminCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name:   "user_admin",
+		Value:  "",
+		Path:   "/",
+		MaxAge: -1,
+	})
+}

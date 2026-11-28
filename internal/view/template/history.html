@@ -1,0 +1,107 @@
+{{ template "base" . }}
+
+{{ define "content" }}
+<div class="history">
+    <header class="history-hero">
+        <p class="history-eyebrow">Your account</p>
+        <h1>History</h1>
+        <p class="history-lede">Every screening you've sat through and every duel you've judged.</p>
+    </header>
+
+    <dl class="history-stats">
+        <div class="history-stat">
+            <dt>Current streak</dt>
+            <dd>{{ .Streak }}<span>{{ if eq .Streak 1 }}day{{ else }}days{{ end }}</span></dd>
+        </div>
+        <div class="history-stat">
+            <dt>Screenings</dt>
+            <dd>{{ .Completed }}<span>completed</span></dd>
+        </div>
+        <div class="history-stat">
+            <dt>Best score</dt>
+            <dd>{{ if .Completed }}{{ .BestScore }}<span>avg {{ .AverageScore }}</span>{{ else }}—<span>no games yet</span>{{ end }}</dd>
+        </div>
+        <div class="history-stat">
+            <dt>Duels judged</dt>
+            <dd>{{ len .Votes }}<span>{{ if eq (len .Votes) 1 }}vote{{ else }}votes{{ end }}</span></dd>
+        </div>
+    </dl>
+
+    <section class="history-section" aria-labelledby="history-ff-title">
+        <header class="history-section-head">
+            <h2 id="history-ff-title">Freeze Frame</h2>
+            <nav class="history-section-nav" aria-label="Freeze Frame">
+                <a href="/ui/freezeframe/">Today's game</a>
+                <a href="/ui/freezeframe/leaderboard">Leaderboard</a>
+            </nav>
+        </header>
+        <p class="history-note">Missed days can still be played and count towards your history, but not your streak.</p>
+
+        {{ if .Days }}
+        <ol class="history-days">
+            {{ range .Days }}
+            <li class="history-day is-{{ .Status }}">
+                <div class="history-day-head">
+                    <p class="history-day-date"><span>{{ .Weekday }}{{ if .Today }} · <strong>Today</strong>{{ end }}</span>{{ .Label }}</p>
+                    <span class="history-badge">{{ if eq .Status "complete" }}Complete{{ else if eq .Status "paused" }}In progress{{ else }}Missed{{ end }}</span>
+                </div>
+
+                {{ if eq .Status "complete" }}
+                <p class="history-day-score">{{ .Score }}<span>/ 1000</span></p>
+                {{ else if eq .Status "paused" }}
+                <p class="history-day-score">{{ .Score }}<span>pts so far</span></p>
+                {{ else }}
+                <p class="history-day-score">—<span>not played</span></p>
+                {{ end }}
+
+                <ol class="history-reels">
+                    {{ range .Reels }}
+                    <li class="history-reel is-{{ .State }}" title="{{ .Title }}">
+                        <span aria-hidden="true">{{ if eq .State "hit" }}✓{{ else if eq .State "miss" }}✕{{ end }}</span>
+                        <span class="sr-only">{{ .Title }}</span>
+                    </li>
+                    {{ end }}
+                </ol>
+
+                <a class="history-day-link" href="/ui/freezeframe/?date={{ .Date }}">
+                    {{ if eq .Status "complete" }}View result{{ else if eq .Status "paused" }}Resume screening{{ else }}Play this day{{ end }} <span aria-hidden="true">→</span>
+                </a>
+            </li>
+            {{ end }}
+        </ol>
+        {{ else }}
+        <p class="history-empty">No screenings have been scheduled yet.</p>
+        {{ end }}
+    </section>
+
+    <section class="history-section" aria-labelledby="history-votes-title">
+        <header class="history-section-head">
+            <h2 id="history-votes-title">Duel votes</h2>
+            <nav class="history-section-nav" aria-label="Duels">
+                <a href="/ui/">New duel</a>
+            </nav>
+        </header>
+
+        {{ if .Votes }}
+        <ol class="history-votes">
+            {{ range .Votes }}
+            <li class="history-vote">
+                <time class="history-vote-date" datetime="{{ .CreatedAt.Format "2006-01-02" }}">{{ .CreatedAt.Format "2 Jan 2006" }}</time>
+                <a class="history-vote-film is-winner" href="/ui/film/{{ .Winner.Id }}"
+                    hx-get="/ui/film/{{ .Winner.Id }}" hx-target="#modal" hx-swap="innerHTML">
+                    {{ .Winner.Title }} <span>{{ .Winner.Year }}</span>
+                </a>
+                <span class="history-vote-over">over</span>
+                <a class="history-vote-film" href="/ui/film/{{ .Loser.Id }}"
+                    hx-get="/ui/film/{{ .Loser.Id }}" hx-target="#modal" hx-swap="innerHTML">
+                    {{ .Loser.Title }} <span>{{ .Loser.Year }}</span>
+                </a>
+            </li>
+            {{ end }}
+        </ol>
+        {{ else }}
+        <p class="history-empty">You haven't judged a duel yet. <a href="/ui/">Start one →</a></p>
+        {{ end }}
+    </section>
+</div>
+{{ end }}
