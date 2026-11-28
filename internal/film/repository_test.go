@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -37,6 +38,54 @@ func TestStoredIMDBRoundTrip(t *testing.T) {
 		got, e := repo.GetFilm(ctx, f.Id)
 		if e != nil || got.ImdbId != imdb {
 			t.Fatalf("IMDB mapping: %v %#v", e, got)
+		}
+	}
+}
+
+func TestStoredBrazilianTitleRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	tx, err := testPool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	ctx = database.InjectTx(ctx, tx)
+	repo := film.NewRepository(testPool)
+	director := film.Director{Id: 989910, Name: "Title director"}
+	translated := film.Film{
+		Id: 989910, Title: "Zemeckis Fixture Future", TitlePtBR: "De Volta para o Fixture",
+		Year: 1985, Director: director,
+	}
+	untranslated := film.Film{Id: 989911, Title: "Zemeckis Fixture Untranslated", Year: 1986, Director: director}
+	batched := film.Film{
+		Id: 989912, Title: "Zemeckis Fixture Batched", TitlePtBR: "Fixture em Lote", Year: 1987, Director: director,
+	}
+	for _, f := range []*film.Film{&translated, &untranslated} {
+		if err = repo.InsertFilm(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = repo.InsertFilmBatch(ctx, []film.Film{batched}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []film.Film{translated, untranslated, batched} {
+		got, e := repo.GetFilm(ctx, want.Id)
+		if e != nil || got.Title != want.Title || got.TitlePtBR != want.TitlePtBR {
+			t.Fatalf("film %d: %v, got %q / %q, want %q / %q",
+				want.Id, e, got.Title, got.TitlePtBR, want.Title, want.TitlePtBR)
+		}
+	}
+	for search, want := range map[string][]int{
+		"De Volta para o Fixture": {989910},
+		"Zemeckis Fixture":        {989910, 989911, 989912},
+		"em Lote":                 {989912},
+	} {
+		found, e := repo.SearchFilmByName(ctx, search)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if got := slices.Sorted(slices.Values(filmIDs(found))); !slices.Equal(got, want) {
+			t.Fatalf("search %q found %v, want %v", search, got, want)
 		}
 	}
 }

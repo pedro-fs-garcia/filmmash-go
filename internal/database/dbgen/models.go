@@ -37,6 +37,7 @@ type Film struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	ImdbID      *string
+	TitlePtBr   *string
 }
 
 type Frame struct {

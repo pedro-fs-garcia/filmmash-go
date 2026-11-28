@@ -126,7 +126,7 @@ func (h *Handler) CurationPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var buf bytes.Buffer
-	if err = view.FreezeFrameCuration.ExecuteTemplate(&buf, "base", v); err != nil {
+	if err = view.FreezeFrameCuration.For(ctx).ExecuteTemplate(&buf, "base", v); err != nil {
 		log.ErrorContext(ctx, "rendering curation page", slog.String("error", err.Error()))
 		http.Error(w, "Could not display curation", http.StatusInternalServerError)
 		return
@@ -153,7 +153,7 @@ func (h *Handler) SearchCurationFilms(w http.ResponseWriter, r *http.Request) {
 
 	var buf bytes.Buffer
 	results := CurationResultsView{Search: search, Films: films}
-	if err = view.FreezeFrameCuration.ExecuteTemplate(&buf, "ffCurationResults", results); err != nil {
+	if err = view.FreezeFrameCuration.For(ctx).ExecuteTemplate(&buf, "ffCurationResults", results); err != nil {
 		log.ErrorContext(ctx, "rendering search results", slog.String("error", err.Error()))
 		http.Error(w, "Could not display results", http.StatusInternalServerError)
 		return
@@ -213,7 +213,7 @@ func (h *Handler) FilmCurationPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var buf bytes.Buffer
-	if err = view.FreezeFrameFilm.ExecuteTemplate(&buf, "base", v); err != nil {
+	if err = view.FreezeFrameFilm.For(ctx).ExecuteTemplate(&buf, "base", v); err != nil {
 		log.ErrorContext(ctx, "rendering film curation", slog.String("error", err.Error()))
 		http.Error(w, "Could not display this film", http.StatusInternalServerError)
 		return
@@ -385,7 +385,7 @@ func (h *Handler) SchedulePage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var buf bytes.Buffer
-	if err = view.FreezeFrameSchedule.ExecuteTemplate(&buf, "base", v); err != nil {
+	if err = view.FreezeFrameSchedule.For(ctx).ExecuteTemplate(&buf, "base", v); err != nil {
 		log.ErrorContext(ctx, "rendering schedule page", slog.String("error", err.Error()))
 		http.Error(w, "Could not display the schedule", http.StatusInternalServerError)
 		return

@@ -4,7 +4,7 @@ VALUES ($1, $2)
 RETURNING id;
 
 -- name: GetDuelFilms :many
-SELECT films.id, films.title, films.release_year, films.image_path, films.rating,
+SELECT films.id, films.title, films.title_pt_br, films.release_year, films.image_path, films.rating,
     directors.id AS director_id, directors.name AS director_name
 FROM films
 JOIN directors ON films.director_id = directors.id
@@ -24,7 +24,7 @@ ORDER BY films.id
 FOR UPDATE;
 
 -- name: SelectRandomFilms :many
-SELECT films.id, films.title, films.release_year, films.image_path, films.rating,
+SELECT films.id, films.title, films.title_pt_br, films.release_year, films.image_path, films.rating,
     directors.id AS director_id, directors.name AS director_name
 FROM films
 JOIN directors ON films.director_id = directors.id
@@ -66,10 +66,12 @@ inserted_duel AS (
     RETURNING duels.id AS duel_id, film_a_id, film_b_id
 )
 SELECT i.duel_id,
-    fa.id AS film_a_id, fa.title AS film_a_title, fa.release_year AS film_a_release_year,
+    fa.id AS film_a_id, fa.title AS film_a_title, fa.title_pt_br AS film_a_title_pt_br,
+    fa.release_year AS film_a_release_year,
     fa.image_path AS film_a_image_path, fa.rating AS film_a_rating,
     da.id AS director_a_id, da.name AS director_a_name,
-    fb.id AS film_b_id, fb.title AS film_b_title, fb.release_year AS film_b_release_year,
+    fb.id AS film_b_id, fb.title AS film_b_title, fb.title_pt_br AS film_b_title_pt_br,
+    fb.release_year AS film_b_release_year,
     fb.image_path AS film_b_image_path, fb.rating AS film_b_rating,
     db.id AS director_b_id, db.name AS director_b_name
 FROM inserted_duel i
@@ -103,10 +105,12 @@ WITH inserted_duel AS (
     RETURNING id AS duel_id, film_a_id, film_b_id
 )
 SELECT i.duel_id,
-    fa.id AS film_a_id, fa.title AS film_a_title, fa.release_year AS film_a_release_year,
+    fa.id AS film_a_id, fa.title AS film_a_title, fa.title_pt_br AS film_a_title_pt_br,
+    fa.release_year AS film_a_release_year,
     fa.image_path AS film_a_image_path, fa.rating AS film_a_rating,
     da.id AS director_a_id, da.name AS director_a_name,
-    fb.id AS film_b_id, fb.title AS film_b_title, fb.release_year AS film_b_release_year,
+    fb.id AS film_b_id, fb.title AS film_b_title, fb.title_pt_br AS film_b_title_pt_br,
+    fb.release_year AS film_b_release_year,
     fb.image_path AS film_b_image_path, fb.rating AS film_b_rating,
     db.id AS director_b_id, db.name AS director_b_name
 FROM inserted_duel i

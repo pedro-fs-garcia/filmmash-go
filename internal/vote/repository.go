@@ -56,12 +56,14 @@ func (r *repository) ListFilmVotes(ctx context.Context, filmId int) ([]MatchupRe
 			Winner: VotedFilm{
 				Id:          int(row.WinnerID),
 				Title:       row.WinnerTitle,
+				TitlePtBR:   database.StringValue(row.WinnerTitlePtBr),
 				Year:        int(row.WinnerReleaseYear),
 				RatingAfter: row.WinnerRatingAfter,
 			},
 			Loser: VotedFilm{
 				Id:          int(row.LoserID),
 				Title:       row.LoserTitle,
+				TitlePtBR:   database.StringValue(row.LoserTitlePtBr),
 				Year:        int(row.LoserReleaseYear),
 				RatingAfter: row.LoserRatingAfter,
 			},
@@ -90,6 +92,7 @@ func (r *repository) ListUsersVotes(ctx context.Context, userId uuid.UUID) ([]Ma
 		winner := VotedFilm{
 			Id:          int(row.WinnerID),
 			Title:       row.WinnerTitle,
+			TitlePtBR:   database.StringValue(row.WinnerTitlePtBr),
 			Year:        int(row.WinnerReleaseYear),
 			RatingAfter: row.WinnerRatingAfter,
 		}
@@ -99,6 +102,7 @@ func (r *repository) ListUsersVotes(ctx context.Context, userId uuid.UUID) ([]Ma
 		loser := VotedFilm{
 			Id:          int(row.LoserID),
 			Title:       row.LoserTitle,
+			TitlePtBR:   database.StringValue(row.LoserTitlePtBr),
 			Year:        int(row.LoserReleaseYear),
 			RatingAfter: row.LoserRatingAfter,
 		}

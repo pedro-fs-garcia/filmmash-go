@@ -1,22 +1,22 @@
 {{ define "filmModal" }}
 <div class="modal-overlay" onclick="document.getElementById('modal').innerHTML=''">
     <div class="modal-dialog modal-dialog-wide" onclick="event.stopPropagation()">
-        <button class="modal-close" aria-label="Close"
+        <button class="modal-close" aria-label="{{ t "common.close" }}"
             onclick="document.getElementById('modal').innerHTML=''">&times;</button>
         <div class="modal-body">
             <div class="modal-film">
-                <h1>{{ .Title }} ({{ .Year }})</h1>
+                <h1>{{ title .Title .TitlePtBR }} ({{ .Year }})</h1>
                 <h2>{{ .Director.Name }}</h2>
-                <img src="https://image.tmdb.org/t/p/w500{{ .ImagePath }}" alt="{{ .Title }}">
+                <img src="https://image.tmdb.org/t/p/w500{{ .ImagePath }}" alt="{{ title .Title .TitlePtBR }}">
                 <h3 class="film-rating">{{ printf "%.2f" .Rating }}</h3>
-                {{ if .ImdbId }}<a class="duel-cta" href="https://www.imdb.com/title/{{ .ImdbId }}/" target="_blank" rel="noopener noreferrer">View on IMDB ↗</a>{{ end }}
-                <a class="duel-cta" href="/ui/duel/from/{{ .Id }}"><span aria-hidden="true">&#9876;</span> Duel this film</a>
+                {{ if .ImdbId }}<a class="duel-cta" href="https://www.imdb.com/title/{{ .ImdbId }}/" target="_blank" rel="noopener noreferrer">{{ t "film.imdb" }}</a>{{ end }}
+                <a class="duel-cta" href="/ui/duel/from/{{ .Id }}"><span aria-hidden="true">&#9876;</span> {{ t "film.duel" }}</a>
             </div>
             <div class="modal-votes">
-                <h2 class="vote-history-title">Vote History</h2>
+                <h2 class="vote-history-title">{{ t "votes.title" }}</h2>
                 <div class="vote-history-wrap" hx-get="/ui/film/votes/{{ .Id }}" hx-trigger="load"
                     hx-swap="innerHTML">
-                    <p class="vote-loading">Loading vote history&hellip;</p>
+                    <p class="vote-loading">{{ t "votes.loading" }}</p>
                 </div>
             </div>
         </div>

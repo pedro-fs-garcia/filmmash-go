@@ -166,7 +166,7 @@ func (q *Queries) GetGame(ctx context.Context, gameID int32) (GetGameRow, error)
 }
 
 const getGameReels = `-- name: GetGameReels :many
-SELECT r.id, r.seq, f.id AS film_id, f.title AS film_title, f.release_year AS film_year
+SELECT r.id, r.seq, f.id AS film_id, f.title AS film_title, f.title_pt_br AS film_title_pt_br, f.release_year AS film_year
 FROM reels r
 JOIN films f ON f.id = r.film_id
 WHERE r.game_id = $1
@@ -174,11 +174,12 @@ ORDER BY r.seq
 `
 
 type GetGameReelsRow struct {
-	ID        int32
-	Seq       int16
-	FilmID    int32
-	FilmTitle string
-	FilmYear  int16
+	ID            int32
+	Seq           int16
+	FilmID        int32
+	FilmTitle     string
+	FilmTitlePtBr *string
+	FilmYear      int16
 }
 
 func (q *Queries) GetGameReels(ctx context.Context, gameID int32) ([]GetGameReelsRow, error) {
@@ -195,6 +196,7 @@ func (q *Queries) GetGameReels(ctx context.Context, gameID int32) ([]GetGameReel
 			&i.Seq,
 			&i.FilmID,
 			&i.FilmTitle,
+			&i.FilmTitlePtBr,
 			&i.FilmYear,
 		); err != nil {
 			return nil, err
@@ -263,7 +265,8 @@ func (q *Queries) GetPlayForUpdate(ctx context.Context, arg GetPlayForUpdatePara
 }
 
 const getReelAlternatives = `-- name: GetReelAlternatives :many
-SELECT a.id, a.reel_id, a.seq, f.id AS film_id, f.title AS film_title, f.release_year AS film_year
+SELECT a.id, a.reel_id, a.seq, f.id AS film_id, f.title AS film_title, f.title_pt_br AS film_title_pt_br,
+       f.release_year AS film_year
 FROM reel_alternatives a
 JOIN reels r ON r.id = a.reel_id
 JOIN films f ON f.id = a.film_id
@@ -272,12 +275,13 @@ ORDER BY a.reel_id, a.seq
 `
 
 type GetReelAlternativesRow struct {
-	ID        int32
-	ReelID    int32
-	Seq       int16
-	FilmID    int32
-	FilmTitle string
-	FilmYear  int16
+	ID            int32
+	ReelID        int32
+	Seq           int16
+	FilmID        int32
+	FilmTitle     string
+	FilmTitlePtBr *string
+	FilmYear      int16
 }
 
 func (q *Queries) GetReelAlternatives(ctx context.Context, gameID int32) ([]GetReelAlternativesRow, error) {
@@ -295,6 +299,7 @@ func (q *Queries) GetReelAlternatives(ctx context.Context, gameID int32) ([]GetR
 			&i.Seq,
 			&i.FilmID,
 			&i.FilmTitle,
+			&i.FilmTitlePtBr,
 			&i.FilmYear,
 		); err != nil {
 			return nil, err
@@ -557,7 +562,11 @@ SELECT g.valid_at,
        COALESCE(p.finished, false)::bool AS finished,
        (p.id IS NOT NULL)::bool AS started,
        COALESCE(p.progress, '{}'::jsonb)::jsonb AS progress,
-       p.finished_at
+       p.finished_at,
+       ARRAY(SELECT f.title FROM reels r JOIN films f ON f.id = r.film_id
+             WHERE r.game_id = g.id ORDER BY r.seq)::text[] AS titles,
+       ARRAY(SELECT COALESCE(f.title_pt_br, '') FROM reels r JOIN films f ON f.id = r.film_id
+             WHERE r.game_id = g.id ORDER BY r.seq)::text[] AS titles_pt_br
 FROM games g
 LEFT JOIN freeze_frame_plays p ON p.game_id = g.id AND p.user_id = $1::uuid
 WHERE g.active AND g.valid_at <= $2
@@ -576,6 +585,8 @@ type ListUserHistoryRow struct {
 	Started    bool
 	Progress   []byte
 	FinishedAt *time.Time
+	Titles     []string
+	TitlesPtBr []string
 }
 
 func (q *Queries) ListUserHistory(ctx context.Context, arg ListUserHistoryParams) ([]ListUserHistoryRow, error) {
@@ -594,6 +605,8 @@ func (q *Queries) ListUserHistory(ctx context.Context, arg ListUserHistoryParams
 			&i.Started,
 			&i.Progress,
 			&i.FinishedAt,
+			&i.Titles,
+			&i.TitlesPtBr,
 		); err != nil {
 			return nil, err
 		}

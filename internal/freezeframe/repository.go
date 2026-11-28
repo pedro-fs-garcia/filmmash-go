@@ -93,17 +93,27 @@ func (r *repository) GetGame(ctx context.Context, gameID int32) (Game, error) {
 		for _, a := range gameReelsAlternatives {
 			if a.ReelID == r.ID {
 				alts = append(alts, Alternative{
-					ID:   a.ID,
-					Seq:  a.Seq,
-					Film: film.Film{Id: int(a.FilmID), Title: a.FilmTitle, Year: int(a.FilmYear)},
+					ID:  a.ID,
+					Seq: a.Seq,
+					Film: film.Film{
+						Id:        int(a.FilmID),
+						Title:     a.FilmTitle,
+						TitlePtBR: database.StringValue(a.FilmTitlePtBr),
+						Year:      int(a.FilmYear),
+					},
 				})
 			}
 		}
 
 		reels[i] = Reel{
-			ID:           r.ID,
-			Seq:          r.Seq,
-			Film:         film.Film{Id: int(r.FilmID), Title: r.FilmTitle, Year: int(r.FilmYear)},
+			ID:  r.ID,
+			Seq: r.Seq,
+			Film: film.Film{
+				Id:        int(r.FilmID),
+				Title:     r.FilmTitle,
+				TitlePtBR: database.StringValue(r.FilmTitlePtBr),
+				Year:      int(r.FilmYear),
+			},
 			ReelFrames:   reelFrames,
 			Alternatives: alts,
 		}
@@ -427,6 +437,7 @@ type historyEntry struct {
 	Started    bool
 	Outcomes   []Outcome
 	FinishedAt *time.Time
+	Answers    []film.Film
 }
 
 func (r *repository) ListUserHistory(ctx context.Context, userID uuid.UUID, until time.Time) ([]historyEntry, error) {
@@ -450,6 +461,13 @@ func (r *repository) ListUserHistory(ctx context.Context, userID uuid.UUID, unti
 			Started:    row.Started,
 			Outcomes:   progress.Outcomes,
 			FinishedAt: row.FinishedAt,
+		}
+		for j, title := range row.Titles {
+			answer := film.Film{Title: title}
+			if j < len(row.TitlesPtBr) {
+				answer.TitlePtBR = row.TitlesPtBr[j]
+			}
+			entries[i].Answers = append(entries[i].Answers, answer)
 		}
 	}
 	return entries, nil

@@ -4,6 +4,7 @@ type Movie struct {
 	ImdbId      string  `json:"imdb_id"`
 	Id          int     `json:"id"`
 	Title       string  `json:"title"`
+	TitlePtBR   string  `json:"-"`
 	ReleaseDate string  `json:"release_date"`
 	PosterPath  string  `json:"poster_path"`
 	VoteAverage float32 `json:"vote_average"`
@@ -25,6 +26,18 @@ type MovieCredits struct {
 
 type CreditsResponse struct {
 	Crew []MovieCredits `json:"crew"`
+}
+
+type Translation struct {
+	Language string `json:"iso_639_1"`
+	Country  string `json:"iso_3166_1"`
+	Data     struct {
+		Title string `json:"title"`
+	} `json:"data"`
+}
+
+type TranslationsResponse struct {
+	Translations []Translation `json:"translations"`
 }
 
 type TmdbStandardResponse struct {

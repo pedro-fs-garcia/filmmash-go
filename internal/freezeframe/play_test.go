@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"filmmash/internal/film"
+	"filmmash/internal/i18n"
 	"filmmash/internal/view"
 	"net/url"
 	"strings"
@@ -63,7 +64,7 @@ func TestTakeScoresAndDisabledChoices(t *testing.T) {
 	if err := applyTake(&p, g, 1, 2, 1); err == nil {
 		t.Fatal("stale take accepted")
 	}
-	v := roundView(g, p, false, "https://example.com")
+	v := roundView(g, p, false, "https://example.com", i18n.English)
 	if v.Take != 2 || !v.Options[0].Wrong || v.ImageURL != "https://image.tmdb.org/t/p/w780/frameb.jpg" {
 		t.Fatal("wrong answer did not reveal next frame and disable choice")
 	}
@@ -100,12 +101,12 @@ func TestResumeAndNoAnswerLeak(t *testing.T) {
 	data, _ := json.Marshal(p.Progress)
 	var resumed Play
 	_ = json.Unmarshal(data, &resumed.Progress)
-	if roundView(g, resumed, false, "https://example.com").Take != 2 {
+	if roundView(g, resumed, false, "https://example.com", i18n.English).Take != 2 {
 		t.Fatal("take not resumed")
 	}
 	var b bytes.Buffer
-	fresh := roundView(g, Play{}, false, "https://example.com")
-	if err := view.FreezeFrameDaily.ExecuteTemplate(&b, "base", fresh); err != nil {
+	fresh := roundView(g, Play{}, false, "https://example.com", i18n.English)
+	if err := view.FreezeFrameDaily[i18n.English].ExecuteTemplate(&b, "base", fresh); err != nil {
 		t.Fatal(err)
 	}
 	html := b.String()
@@ -117,16 +118,16 @@ func TestResumeAndNoAnswerLeak(t *testing.T) {
 		t.Fatal("must show five options")
 	}
 	finished := Play{Finished: true, Score: 1000, Progress: PlayProgress{Outcomes: []Outcome{
-		{Reel: 1, Film: "Secret film", Correct: true, Takes: 1, Points: 200},
+		{Reel: 1, Correct: true, Takes: 1, Points: 200},
 	}}}
 	views := []RoundView{
-		roundView(g, p, false, "https://example.com"),
-		roundView(g, finished, true, "https://example.com"),
-		{Error: "Unavailable"},
+		roundView(g, p, false, "https://example.com", i18n.English),
+		roundView(g, finished, true, "https://example.com", i18n.English),
+		{ErrorKey: "ff.error.notReady"},
 	}
 	for _, v := range views {
 		b.Reset()
-		if err := view.FreezeFrameDaily.ExecuteTemplate(&b, "base", v); err != nil {
+		if err := view.FreezeFrameDaily[i18n.English].ExecuteTemplate(&b, "base", v); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -136,17 +137,85 @@ func TestDayAndSharing(t *testing.T) {
 	if gameDay(at).Format("2006-01-02") != "2026-10-14" {
 		t.Fatal("UTC boundary incorrect")
 	}
-	v := RoundView{Date: "2026-10-13", Score: 150, Outcomes: []Outcome{
-		{Reel: 1, Film: "Never share this answer", Correct: true, Takes: 2, Points: 150},
-		{Reel: 2, Film: "Nor this one", Correct: false, Takes: 4, Points: 0},
+	v := RoundView{Date: "2026-10-13", Score: 150, Outcomes: []OutcomeView{
+		{Outcome: Outcome{Reel: 1, Correct: true, Takes: 2, Points: 150}, Film: film.Film{Title: "Never share this"}},
+		{Outcome: Outcome{Reel: 2, Correct: false, Takes: 4, Points: 0}, Film: film.Film{Title: "Nor this one"}},
 	}}
-	u, _ := url.Parse(shareMessage(v, "https://example.com"))
-	message := u.Query().Get("text")
-	want := "Freeze Frame · October 13\n150🔥 0❌\nFinal score: 150\nhttps://example.com/ui/freezeframe/"
-	if message != want {
-		t.Fatalf("share message = %q, want %q", message, want)
+	link := "https://example.com/ui/freezeframe/"
+	wants := map[i18n.Lang]string{
+		i18n.English:    "Freeze Frame · October 13\n150🔥 0❌\nFinal score: 150\n" + link,
+		i18n.Portuguese: "Freeze Frame · 13 de outubro\n150🔥 0❌\nPontuação final: 150\n" + link,
 	}
-	if strings.Contains(message, "Never share") || strings.Contains(message, "Nor this one") {
-		t.Fatal("share message reveals an answer")
+	for lang, want := range wants {
+		u, _ := url.Parse(shareMessage(v, "https://example.com", lang))
+		message := u.Query().Get("text")
+		if message != want {
+			t.Fatalf("%s share message = %q, want %q", lang, message, want)
+		}
+		if strings.Contains(message, "Never share") || strings.Contains(message, "Nor this one") {
+			t.Fatal("share message reveals an answer")
+		}
+	}
+}
+
+func TestRoundRendersInPortugueseWithBrazilianTitles(t *testing.T) {
+	g := rulesGame()
+	for i := range g.Reels {
+		g.Reels[i].Film.TitlePtBR = "Filme secreto"
+		for j := range g.Reels[i].Alternatives {
+			if j%2 == 0 {
+				g.Reels[i].Alternatives[j].Film.TitlePtBR = "Opção"
+			}
+		}
+	}
+	render := func(v RoundView) string {
+		t.Helper()
+		var b bytes.Buffer
+		if err := view.FreezeFrameDaily[i18n.Portuguese].ExecuteTemplate(&b, "base", v); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+
+	html := render(roundView(g, Play{}, false, "https://example.com", i18n.Portuguese))
+	wants := []string{`<html lang="pt-BR">`, "Que filme é este?", "Tomada 1 de 4", "Opção (0)", "Option (0)"}
+	for _, want := range wants {
+		if !strings.Contains(html, want) {
+			t.Errorf("round is missing %q", want)
+		}
+	}
+	if strings.Contains(html, "Which film is this?") || strings.Contains(html, "Filme secreto") {
+		t.Error("round shows English text or the answer")
+	}
+
+	p := Play{}
+	if err := applyTake(&p, g, 1, 5, 1); err != nil {
+		t.Fatal(err)
+	}
+	html = render(roundView(g, p, false, "https://example.com", i18n.Portuguese))
+	for _, want := range []string{"Acertou!", "Na mosca, de primeira.", "Filme secreto", "tomada 1 de 4"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("reel result is missing %q", want)
+		}
+	}
+
+	html = render(RoundView{ErrorKey: "ff.error.notReady"})
+	if !strings.Contains(html, "O jogo de hoje ainda não está pronto") {
+		t.Error("unavailable message not translated")
+	}
+}
+
+func TestQuipKeysAreTranslated(t *testing.T) {
+	keys := []string{RoundView{Score: MaxScore}.FinalQuipKey(), RoundView{Score: 700}.FinalQuipKey(),
+		RoundView{Score: 400}.FinalQuipKey(), RoundView{}.FinalQuipKey(), Outcome{}.QuipKey()}
+	for takes := 1; takes <= FramesPerReel; takes++ {
+		keys = append(keys, Outcome{Correct: true, Takes: takes}.QuipKey())
+	}
+	for _, key := range keys {
+		for _, lang := range i18n.Languages {
+			if i18n.T(lang, key) == key {
+				t.Errorf("%s has no message for %q", lang, key)
+			}
+		}
 	}
 }

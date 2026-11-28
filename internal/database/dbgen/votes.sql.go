@@ -58,8 +58,8 @@ func (q *Queries) InsertVote(ctx context.Context, arg InsertVoteParams) (uuid.UU
 
 const listFilmVotes = `-- name: ListFilmVotes :many
 SELECT v.winner_id, v.loser_id, v.winner_rating_after, v.loser_rating_after, v.created_at,
-    fw.title AS winner_title, fw.release_year AS winner_release_year,
-    fl.title AS loser_title, fl.release_year AS loser_release_year
+    fw.title AS winner_title, fw.title_pt_br AS winner_title_pt_br, fw.release_year AS winner_release_year,
+    fl.title AS loser_title, fl.title_pt_br AS loser_title_pt_br, fl.release_year AS loser_release_year
 FROM votes v
 JOIN films fw ON fw.id = v.winner_id
 JOIN films fl ON fl.id = v.loser_id
@@ -74,8 +74,10 @@ type ListFilmVotesRow struct {
 	LoserRatingAfter  float64
 	CreatedAt         time.Time
 	WinnerTitle       string
+	WinnerTitlePtBr   *string
 	WinnerReleaseYear int16
 	LoserTitle        string
+	LoserTitlePtBr    *string
 	LoserReleaseYear  int16
 }
 
@@ -95,8 +97,10 @@ func (q *Queries) ListFilmVotes(ctx context.Context, winnerID int32) ([]ListFilm
 			&i.LoserRatingAfter,
 			&i.CreatedAt,
 			&i.WinnerTitle,
+			&i.WinnerTitlePtBr,
 			&i.WinnerReleaseYear,
 			&i.LoserTitle,
+			&i.LoserTitlePtBr,
 			&i.LoserReleaseYear,
 		); err != nil {
 			return nil, err
@@ -111,8 +115,10 @@ func (q *Queries) ListFilmVotes(ctx context.Context, winnerID int32) ([]ListFilm
 
 const listUserVotes = `-- name: ListUserVotes :many
 SELECT v.winner_id, v.loser_id, v.winner_rating_after, v.loser_rating_after, v.created_at,
-    fw.title AS winner_title, fw.release_year AS winner_release_year, fw.image_path AS winner_image_path,
-    fl.title AS loser_title, fl.release_year AS loser_release_year, fl.image_path AS loser_image_path
+    fw.title AS winner_title, fw.title_pt_br AS winner_title_pt_br, fw.release_year AS winner_release_year,
+    fw.image_path AS winner_image_path,
+    fl.title AS loser_title, fl.title_pt_br AS loser_title_pt_br, fl.release_year AS loser_release_year,
+    fl.image_path AS loser_image_path
 FROM votes v
 JOIN films fw ON fw.id = v.winner_id
 JOIN films fl ON fl.id = v.loser_id
@@ -127,9 +133,11 @@ type ListUserVotesRow struct {
 	LoserRatingAfter  float64
 	CreatedAt         time.Time
 	WinnerTitle       string
+	WinnerTitlePtBr   *string
 	WinnerReleaseYear int16
 	WinnerImagePath   *string
 	LoserTitle        string
+	LoserTitlePtBr    *string
 	LoserReleaseYear  int16
 	LoserImagePath    *string
 }
@@ -150,9 +158,11 @@ func (q *Queries) ListUserVotes(ctx context.Context, userID *uuid.UUID) ([]ListU
 			&i.LoserRatingAfter,
 			&i.CreatedAt,
 			&i.WinnerTitle,
+			&i.WinnerTitlePtBr,
 			&i.WinnerReleaseYear,
 			&i.WinnerImagePath,
 			&i.LoserTitle,
+			&i.LoserTitlePtBr,
 			&i.LoserReleaseYear,
 			&i.LoserImagePath,
 		); err != nil {

@@ -515,7 +515,10 @@ func (s *Service) GetUserHistory(
 	playedOnTheDay := map[string]bool{}
 	for i, e := range entries {
 		date := e.Day.Format(time.DateOnly)
-		days[i] = ArchiveDay{Date: date, Score: e.Score, Finished: e.Finished, Started: e.Started, Outcomes: e.Outcomes}
+		days[i] = ArchiveDay{
+			Date: date, Score: e.Score, Finished: e.Finished, Started: e.Started,
+			Outcomes: e.Outcomes, Answers: e.Answers,
+		}
 		if e.Finished && e.FinishedAt != nil && gameDay(*e.FinishedAt).Equal(e.Day) {
 			playedOnTheDay[date] = true
 		}
@@ -548,7 +551,7 @@ func (s *Service) GetLeaderboard(ctx context.Context, overall bool) (Leaderboard
 		digest := sha256.Sum256([]byte(e.UserID))
 		board.Leaders = append(board.Leaders, Leader{
 			Rank:  i + 1,
-			Name:  fmt.Sprintf("Film fan %x", digest[:4]),
+			Alias: hex.EncodeToString(digest[:4]),
 			Score: e.Score,
 			Games: e.Games,
 		})

@@ -45,7 +45,7 @@ func (h *Handler) DuelHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	buf := bytes.Buffer{}
-	err = view.TemplateCache["duelPage"].ExecuteTemplate(&buf, "base", d)
+	err = view.TemplateCache["duelPage"].For(ctx).ExecuteTemplate(&buf, "base", d)
 	if err != nil {
 		log.ErrorContext(ctx, "Failed to render HTML template",
 			slog.String("error", err.Error()),
@@ -88,7 +88,7 @@ func (h *Handler) DuelFromFilm(w http.ResponseWriter, r *http.Request) {
 	}
 
 	buf := bytes.Buffer{}
-	err = view.TemplateCache["duelPage"].ExecuteTemplate(&buf, "base", d)
+	err = view.TemplateCache["duelPage"].For(ctx).ExecuteTemplate(&buf, "base", d)
 	if err != nil {
 		log.ErrorContext(ctx, "Failed to render HTML template",
 			slog.String("error", err.Error()),

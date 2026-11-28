@@ -1,56 +1,56 @@
 package view
 
-import "text/template"
+import texttemplate "text/template"
 
-var TemplateCache = make(map[string]*template.Template)
+var TemplateCache = make(map[string]Localized[*texttemplate.Template])
 
 func init() {
-	TemplateCache["filmPage"] = template.Must(template.ParseFS(TemplatesFS,
+	TemplateCache["filmPage"] = textPages(
 		"template/base.html",
 		"template/film.html",
-	))
-	TemplateCache["filmModal"] = template.Must(template.ParseFS(TemplatesFS,
+	)
+	TemplateCache["filmModal"] = textPages(
 		"template/film_modal.html",
-	))
-	TemplateCache["filmVotes"] = template.Must(template.ParseFS(TemplatesFS,
+	)
+	TemplateCache["filmVotes"] = textPages(
 		"template/film_votes.html",
-	))
-	TemplateCache["duelPage"] = template.Must(template.ParseFS(TemplatesFS,
+	)
+	TemplateCache["duelPage"] = textPages(
 		"template/base.html",
 		"template/index.html",
 		"template/duelCard.html",
 		"template/filmCard.html",
-	))
-	TemplateCache["duelCard"] = template.Must(template.ParseFS(TemplatesFS,
+	)
+	TemplateCache["duelCard"] = textPages(
 		"template/duelCard.html",
 		"template/filmCard.html",
-	))
-	TemplateCache["filmListPage"] = template.Must(template.ParseFS(TemplatesFS,
+	)
+	TemplateCache["filmListPage"] = textPages(
 		"template/base.html",
 		"template/filmList.html",
 		"template/film_list_items.html",
 		"template/film_list_item.html",
-	))
-	TemplateCache["filmListItems"] = template.Must(template.ParseFS(TemplatesFS,
+	)
+	TemplateCache["filmListItems"] = textPages(
 		"template/film_list_items.html",
 		"template/film_list_item.html",
-	))
-	TemplateCache["filmSearchResults"] = template.Must(template.ParseFS(TemplatesFS,
+	)
+	TemplateCache["filmSearchResults"] = textPages(
 		"template/film_search_results.html",
 		"template/film_list_item.html",
-	))
-	TemplateCache["adminDashboardPage"] = template.Must(template.ParseFS(TemplatesFS,
+	)
+	TemplateCache["adminDashboardPage"] = textPages(
 		"template/base.html",
 		"template/admin_dashboard.html",
 		"template/admin_users.html",
-	))
-	TemplateCache["adminUsers"] = template.Must(template.ParseFS(TemplatesFS,
+	)
+	TemplateCache["adminUsers"] = textPages(
 		"template/admin_users.html",
-	))
-	TemplateCache["adminTmdbResults"] = template.Must(template.ParseFS(TemplatesFS,
+	)
+	TemplateCache["adminTmdbResults"] = textPages(
 		"template/admin_tmdb_results.html",
-	))
-	TemplateCache["adminTmdbAddResult"] = template.Must(template.ParseFS(TemplatesFS,
+	)
+	TemplateCache["adminTmdbAddResult"] = textPages(
 		"template/admin_tmdb_add_result.html",
-	))
+	)
 }

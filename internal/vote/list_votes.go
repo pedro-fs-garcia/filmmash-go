@@ -10,6 +10,7 @@ import (
 type VotedFilm struct {
 	Id          int
 	Title       string
+	TitlePtBR   string
 	RatingAfter float64
 	Year        int
 	ImagePath   string

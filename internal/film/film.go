@@ -16,6 +16,7 @@ type Film struct {
 	ImdbId      string   `json:"imdb_id"`
 	Id          int      `json:"id"`
 	Title       string   `json:"title"`
+	TitlePtBR   string   `json:"title_pt_br"`
 	Year        int      `json:"year"`
 	Director    Director `json:"director"`
 	ImagePath   string   `json:"image_path"`
@@ -90,10 +91,11 @@ func TMDBMovieToFilm(m tmdb.Movie) (Film, error) {
 		return Film{}, err
 	}
 	return Film{
-		ImdbId: m.ImdbId,
-		Id:     m.Id,
-		Title:  m.Title,
-		Year:   release_year,
+		ImdbId:    m.ImdbId,
+		Id:        m.Id,
+		Title:     m.Title,
+		TitlePtBR: m.TitlePtBR,
+		Year:      release_year,
 		Director: Director{
 			Id:   m.Director.Id,
 			Name: m.Director.Name,

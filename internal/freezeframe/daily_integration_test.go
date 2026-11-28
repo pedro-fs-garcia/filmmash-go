@@ -218,7 +218,7 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 			html = post("/ui/freezeframe/submit_answer", last)
 		}
 	}
-	if !strings.Contains(html, "That's a wrap.") || !strings.Contains(html, `data-ff-countup="500"`) {
+	if !strings.Contains(html, "That&#39;s a wrap.") || !strings.Contains(html, `data-ff-countup="500"`) {
 		t.Fatal("final score/results incorrect")
 	}
 	if !strings.Contains(get("/ui/freezeframe/"), `data-ff-countup="500"`) {
@@ -287,7 +287,7 @@ func TestDailyFlowPersistenceAndAccountLimits(t *testing.T) {
 	if !strings.Contains(get("/ui/history"), "streak=1") {
 		t.Fatal("late archive play repaired streak")
 	}
-	if !strings.Contains(get("/ui/freezeframe/?date="+day), "That's a wrap.") {
+	if !strings.Contains(get("/ui/freezeframe/?date="+day), "That&#39;s a wrap.") {
 		t.Fatal("archive game replayable")
 	}
 	client.Jar, _ = cookiejar.New(nil)

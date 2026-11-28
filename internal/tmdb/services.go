@@ -118,18 +118,19 @@ func (c *Client) SearchFilm(params *SearchFilmParams) (*TmdbStandardResponse, er
 }
 
 type FilmDetailResponse struct {
-	ImdbId      string          `json:"imdb_id"`
-	Id          int             `json:"id"`
-	Title       string          `json:"title"`
-	ReleaseDate string          `json:"release_date"`
-	PosterPath  string          `json:"poster_path"`
-	VoteAverage float32         `json:"vote_average"`
-	Popularity  float32         `json:"popularity"`
-	Credits     CreditsResponse `json:"credits"`
+	ImdbId       string               `json:"imdb_id"`
+	Id           int                  `json:"id"`
+	Title        string               `json:"title"`
+	ReleaseDate  string               `json:"release_date"`
+	PosterPath   string               `json:"poster_path"`
+	VoteAverage  float32              `json:"vote_average"`
+	Popularity   float32              `json:"popularity"`
+	Credits      CreditsResponse      `json:"credits"`
+	Translations TranslationsResponse `json:"translations"`
 }
 
 func (c *Client) GetFilm(filmId int32) (Movie, error) {
-	path := fmt.Sprintf("/movie/%d?append_to_response=credits", filmId)
+	path := fmt.Sprintf("/movie/%d?append_to_response=credits,translations", filmId)
 	req, err := c.newRequest(http.MethodGet, path, nil)
 	if err != nil {
 		return Movie{}, err
@@ -150,10 +151,19 @@ func (c *Client) GetFilm(filmId int32) (Movie, error) {
 		}
 	}
 
+	var titlePtBR string
+	for _, t := range result.Translations.Translations {
+		if t.Language == "pt" && t.Country == "BR" {
+			titlePtBR = t.Data.Title
+			break
+		}
+	}
+
 	return Movie{
 		ImdbId:      result.ImdbId,
 		Id:          result.Id,
 		Title:       result.Title,
+		TitlePtBR:   titlePtBR,
 		ReleaseDate: result.ReleaseDate,
 		PosterPath:  result.PosterPath,
 		VoteAverage: result.VoteAverage,

@@ -68,9 +68,9 @@ func (h *Handler) FilmHandler(w http.ResponseWriter, r *http.Request) {
 
 	buf := bytes.Buffer{}
 	if r.Header.Get("HX-Request") == "true" {
-		err = view.TemplateCache["filmModal"].ExecuteTemplate(&buf, "filmModal", f)
+		err = view.TemplateCache["filmModal"].For(ctx).ExecuteTemplate(&buf, "filmModal", f)
 	} else {
-		err = view.TemplateCache["filmPage"].ExecuteTemplate(&buf, "base", f)
+		err = view.TemplateCache["filmPage"].For(ctx).ExecuteTemplate(&buf, "base", f)
 	}
 	if err != nil {
 		log.ErrorContext(ctx, "Failed to render HTML template",
@@ -118,9 +118,9 @@ func (h *Handler) FilmsListHandler(w http.ResponseWriter, r *http.Request) {
 
 	buf := bytes.Buffer{}
 	if r.Header.Get("HX-Request") == "true" {
-		err = view.TemplateCache["filmListItems"].ExecuteTemplate(&buf, "filmListItems", resp)
+		err = view.TemplateCache["filmListItems"].For(ctx).ExecuteTemplate(&buf, "filmListItems", resp)
 	} else {
-		err = view.TemplateCache["filmListPage"].ExecuteTemplate(&buf, "base", resp)
+		err = view.TemplateCache["filmListPage"].For(ctx).ExecuteTemplate(&buf, "base", resp)
 	}
 	if err != nil {
 		log.ErrorContext(ctx, "Failed to render HTML template", slog.String("error", err.Error()))
@@ -152,7 +152,7 @@ func (h *Handler) SearchFilmsHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	buf := bytes.Buffer{}
-	err = view.TemplateCache["filmSearchResults"].ExecuteTemplate(&buf, "filmSearchResults", resp)
+	err = view.TemplateCache["filmSearchResults"].For(ctx).ExecuteTemplate(&buf, "filmSearchResults", resp)
 	if err != nil {
 		log.ErrorContext(ctx, "Failed to render HTML template", slog.String("error", err.Error()))
 		http.Error(w, "Error mounting HTML file", http.StatusInternalServerError)

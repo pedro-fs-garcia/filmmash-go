@@ -57,7 +57,7 @@ func (h *Handler) HistoryHandler(w http.ResponseWriter, r *http.Request) {
 
 	v := buildView(votes, days, streak, time.Now())
 	var buf bytes.Buffer
-	if err := view.History.ExecuteTemplate(&buf, "base", v); err != nil {
+	if err := view.History.For(ctx).ExecuteTemplate(&buf, "base", v); err != nil {
 		log.ErrorContext(ctx, "render history", slog.String("error", err.Error()))
 		http.Error(w, "Could not display this page", http.StatusInternalServerError)
 		return

@@ -27,10 +27,11 @@ func (r *repository) queries(ctx context.Context) *dbgen.Queries {
 
 func filmFromRow(row dbgen.GetDuelFilmsRow) film.Film {
 	f := film.Film{
-		Id:     int(row.ID),
-		Title:  row.Title,
-		Year:   int(row.ReleaseYear),
-		Rating: row.Rating,
+		Id:        int(row.ID),
+		Title:     row.Title,
+		TitlePtBR: database.StringValue(row.TitlePtBr),
+		Year:      int(row.ReleaseYear),
+		Rating:    row.Rating,
 		Director: film.Director{
 			Id:   int(row.DirectorID),
 			Name: row.DirectorName,
@@ -151,10 +152,11 @@ func (r *repository) CreateDuel(ctx context.Context, filmAId, filmBId int32) (Du
 
 func duelFromRow(row dbgen.CreateDuelRow) Duel {
 	filmA := film.Film{
-		Id:     int(row.FilmAID),
-		Title:  row.FilmATitle,
-		Year:   int(row.FilmAReleaseYear),
-		Rating: row.FilmARating,
+		Id:        int(row.FilmAID),
+		Title:     row.FilmATitle,
+		TitlePtBR: database.StringValue(row.FilmATitlePtBr),
+		Year:      int(row.FilmAReleaseYear),
+		Rating:    row.FilmARating,
 		Director: film.Director{
 			Id:   int(row.DirectorAID),
 			Name: row.DirectorAName,
@@ -165,10 +167,11 @@ func duelFromRow(row dbgen.CreateDuelRow) Duel {
 	}
 
 	filmB := film.Film{
-		Id:     int(row.FilmBID),
-		Title:  row.FilmBTitle,
-		Year:   int(row.FilmBReleaseYear),
-		Rating: row.FilmBRating,
+		Id:        int(row.FilmBID),
+		Title:     row.FilmBTitle,
+		TitlePtBR: database.StringValue(row.FilmBTitlePtBr),
+		Year:      int(row.FilmBReleaseYear),
+		Rating:    row.FilmBRating,
 		Director: film.Director{
 			Id:   int(row.DirectorBID),
 			Name: row.DirectorBName,

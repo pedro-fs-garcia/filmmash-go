@@ -126,3 +126,10 @@ func Pool(ctx context.Context, dataSourceName string) (*pgxpool.Pool, error) {
 	cfg.MinConns = 1
 	return pgxpool.NewWithConfig(ctx, cfg)
 }
+
+func StringValue(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}

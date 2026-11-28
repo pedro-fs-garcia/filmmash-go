@@ -4,36 +4,36 @@
     <header class="ff-head">
         <p class="ff-reel">Freeze Frame</p>
         <nav class="ff-game-nav">
-            <a href="/ui/freezeframe/">Today's game</a>
-            <a href="/ui/history">History</a>
-            <a href="/ui/freezeframe/leaderboard">Leaderboard</a>
+            <a href="/ui/freezeframe/">{{ t "ff.todaysGame" }}</a>
+            <a href="/ui/history">{{ t "nav.history" }}</a>
+            <a href="/ui/freezeframe/leaderboard">{{ t "nav.leaderboard" }}</a>
         </nav>
     </header>
-    <h1>{{ .Title }}</h1>
+    <h1>{{ t .TitleKey }}</h1>
     <nav class="ff-game-nav">
-        <a href="/ui/freezeframe/leaderboard">Today · {{ .Date }}</a>
-        <a href="/ui/freezeframe/leaderboard?period=overall">Overall</a>
+        <a href="/ui/freezeframe/leaderboard">{{ t "ff.leaderboard.todayTab" .Date }}</a>
+        <a href="/ui/freezeframe/leaderboard?period=overall">{{ t "ff.leaderboard.overallTab" }}</a>
     </nav>
     <table class="ff-table">
         <thead>
             <tr>
-                <th>Rank</th>
-                <th>Player</th>
-                <th>Score</th>
-                <th>Games</th>
+                <th>{{ t "ff.leaderboard.rank" }}</th>
+                <th>{{ t "ff.leaderboard.player" }}</th>
+                <th>{{ t "ff.leaderboard.score" }}</th>
+                <th>{{ t "ff.leaderboard.games" }}</th>
             </tr>
         </thead>
         <tbody>
             {{ range .Leaders }}
             <tr>
                 <td>{{ .Rank }}</td>
-                <td>{{ .Name }}</td>
+                <td>{{ t "ff.leaderboard.alias" .Alias }}</td>
                 <td>{{ .Score }}</td>
                 <td>{{ .Games }}</td>
             </tr>
             {{ else }}
             <tr>
-                <td colspan="4">No completed games yet. The first screening is yours.</td>
+                <td colspan="4">{{ t "ff.leaderboard.empty" }}</td>
             </tr>
             {{ end }}
         </tbody>
