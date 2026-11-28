@@ -36,8 +36,8 @@ func BuildValidAlternative(seq int16, f film.Film) freezeframe.Alternative {
 	}
 }
 
-func BuildValidReel(seq int16) freezeframe.Reel {
-	f := BuildFilm(int(seq) * 10)
+func BuildValidReel(seq int16, firstFilm int) freezeframe.Reel {
+	f := BuildFilm(firstFilm + int(seq)*10)
 	reel := freezeframe.Reel{
 		Seq:  seq,
 		Film: f,
@@ -55,15 +55,16 @@ func BuildValidReel(seq int16) freezeframe.Reel {
 	return reel
 }
 
-var fixtureDay atomic.Int64
+var fixtureDay, fixtureFilms atomic.Int64
 
 func BuildValidGame() freezeframe.Game {
 	g := freezeframe.Game{
 		ValidAt: time.Date(2026, time.August, 31, 0, 0, 0, 0, time.UTC).AddDate(0, 0, int(fixtureDay.Add(1))),
 	}
 
+	firstFilm := int(fixtureFilms.Add(1)) * 100
 	for i := int16(1); i <= 5; i++ {
-		g.Reels = append(g.Reels, BuildValidReel(i))
+		g.Reels = append(g.Reels, BuildValidReel(i, firstFilm))
 	}
 
 	return g
