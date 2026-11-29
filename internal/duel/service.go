@@ -17,6 +17,7 @@ type ServiceConfig struct {
 	PopularityWeight     float64
 	NewFilmBoost         float64
 	NewFilmDuelThreshold int16
+	RecentOpponentWindow int32
 }
 
 type Service struct {
@@ -54,7 +55,7 @@ func (s *Service) GetDuelRatings(ctx context.Context, id uuid.UUID) ([2]film.Fil
 func (s *Service) CreateRandomDuel(ctx context.Context) (Duel, error) {
 	var duel Duel
 	err := s.txManager.ExecTx(ctx, func(txCtx context.Context) error {
-		films, err := s.repo.SelectRandomFilms(txCtx)
+		films, err := s.repo.SelectRandomFilms(txCtx, s.cfg.RecentOpponentWindow)
 		if err != nil {
 			return err
 		}
@@ -74,7 +75,9 @@ func (s *Service) CreateRandomDuel(ctx context.Context) (Duel, error) {
 }
 
 func (s *Service) ComposeDuel(ctx context.Context, winnerId int) (Duel, error) {
-	duel, err := s.repo.ComposeDuel(ctx, winnerId, s.cfg.PopularityWeight, s.cfg.RatingWindow)
+	duel, err := s.repo.ComposeDuel(
+		ctx, winnerId, s.cfg.PopularityWeight, s.cfg.RatingWindow, s.cfg.RecentOpponentWindow,
+	)
 	if err != nil {
 		return Duel{}, err
 	}
@@ -116,7 +119,7 @@ func (s *Service) DuelFromFilm(ctx context.Context, filmId int32) (Duel, error) 
 	var duel Duel
 
 	candidates, err := s.repo.FindCandidates(
-		ctx, filmId, s.cfg.MinCandidates, s.cfg.MaxCandidates, float64(s.cfg.RatingWindow),
+		ctx, filmId, s.cfg.MinCandidates, s.cfg.MaxCandidates, float64(s.cfg.RatingWindow), s.cfg.RecentOpponentWindow,
 	)
 	if err != nil {
 		return Duel{}, err

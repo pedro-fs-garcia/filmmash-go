@@ -69,6 +69,7 @@ func initRouter(
 		PopularityWeight:     cfg.DuelPopularityWeight,
 		NewFilmBoost:         cfg.DuelNewFilmBoost,
 		NewFilmDuelThreshold: cfg.DuelNewFilmDuelThreshold,
+		RecentOpponentWindow: cfg.DuelRecentOpponentWindow,
 	}
 	duelRepo := duel.NewRepository(pool)
 	duelService := duel.NewService(m.DuelMetrics, duelRepo, txm, filmService, duelServiceCfg)

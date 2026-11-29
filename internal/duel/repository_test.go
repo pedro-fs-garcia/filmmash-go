@@ -21,6 +21,8 @@ const testRatingWindow int32 = 200
 
 const testPopularityWeight float64 = 1.0
 
+const testRecentOpponentWindow int32 = 20
+
 func seedFilms(t *testing.T, ctx context.Context) (film.Film, film.Film) {
 	t.Helper()
 	filmRepo := film.NewRepository(testPool)
@@ -197,42 +199,144 @@ func TestRepository(t *testing.T) {
 	})
 
 	t.Run("SelectRandomFilms", func(t *testing.T) {
-		films, err := repo.SelectRandomFilms(txCtx)
+		itx, err := testPool.Begin(ctx)
+		if err != nil {
+			t.Fatalf("begin: %v", err)
+		}
+		defer func() {
+			_ = itx.Rollback(ctx)
+		}()
+		ictx := database.InjectTx(ctx, itx)
+
+		dir := film.Director{Id: 610, Name: "Random director"}
+		x := film.Film{Id: 3301, Title: "X", Year: 2000, Director: dir, ImagePath: "x.jpg"}
+		y := film.Film{Id: 3302, Title: "Y", Year: 2001, Director: dir, ImagePath: "y.jpg"}
+		filmRepo := film.NewRepository(testPool)
+		for _, f := range []*film.Film{&x, &y} {
+			if err := filmRepo.InsertFilm(ictx, f); err != nil {
+				t.Fatalf("seeding film %d: %v", f.Id, err)
+			}
+		}
+
+		films, err := repo.SelectRandomFilms(ictx, testRecentOpponentWindow)
 		if err != nil {
 			t.Fatalf("SelectRandomFilms: %v", err)
 		}
-		valid := map[int]bool{a.Id: true, b.Id: true}
+		valid := map[int]bool{x.Id: true, y.Id: true}
 		if !valid[films[0].Id] || !valid[films[1].Id] {
 			t.Errorf("SelectRandomFilms = %d/%d, want a subset of %d/%d",
-				films[0].Id, films[1].Id, a.Id, b.Id)
+				films[0].Id, films[1].Id, x.Id, y.Id)
 		}
 		if films[0].Id == films[1].Id {
 			t.Errorf("SelectRandomFilms returned the same film twice: %d", films[0].Id)
 		}
 	})
 
-	t.Run("ComposeDuel", func(t *testing.T) {
-		ntx, err := tx.Begin(ctx)
+	t.Run("SelectRandomFilms excludes a pair faced within the recent window", func(t *testing.T) {
+		itx, err := testPool.Begin(ctx)
 		if err != nil {
-			t.Fatalf("begin savepoint: %v", err)
+			t.Fatalf("begin: %v", err)
 		}
 		defer func() {
-			_ = ntx.Rollback(ctx)
+			_ = itx.Rollback(ctx)
 		}()
-		nctx := database.InjectTx(ctx, ntx)
+		ictx := database.InjectTx(ctx, itx)
 
-		d, err := repo.ComposeDuel(nctx, a.Id, testPopularityWeight, testRatingWindow)
+		dir := film.Director{Id: 612, Name: "Random-exclude director"}
+		x := film.Film{Id: 3501, Title: "X", Year: 2000, Director: dir, ImagePath: "x.jpg"}
+		y := film.Film{Id: 3502, Title: "Y", Year: 2001, Director: dir, ImagePath: "y.jpg"}
+		z := film.Film{Id: 3503, Title: "Z", Year: 2002, Director: dir, ImagePath: "z.jpg"}
+		filmRepo := film.NewRepository(testPool)
+		for _, f := range []*film.Film{&x, &y, &z} {
+			if err := filmRepo.InsertFilm(ictx, f); err != nil {
+				t.Fatalf("seeding film %d: %v", f.Id, err)
+			}
+		}
+
+		d := duel.Duel{FilmA: &x, FilmB: &y}
+		if err := repo.Insert(ictx, &d); err != nil {
+			t.Fatalf("seeding duel: %v", err)
+		}
+
+		for range 15 {
+			films, err := repo.SelectRandomFilms(ictx, 20)
+			if err != nil {
+				t.Fatalf("SelectRandomFilms: %v", err)
+			}
+			pair := map[int]bool{films[0].Id: true, films[1].Id: true}
+			if pair[x.Id] && pair[y.Id] {
+				t.Fatalf("SelectRandomFilms repeated the recently faced pair %d/%d", x.Id, y.Id)
+			}
+		}
+	})
+
+	t.Run("ComposeDuel", func(t *testing.T) {
+		itx, err := testPool.Begin(ctx)
+		if err != nil {
+			t.Fatalf("begin: %v", err)
+		}
+		defer func() {
+			_ = itx.Rollback(ctx)
+		}()
+		ictx := database.InjectTx(ctx, itx)
+
+		dir := film.Director{Id: 611, Name: "Compose director"}
+		x := film.Film{Id: 3401, Title: "X", Year: 2000, Director: dir, ImagePath: "x.jpg"}
+		y := film.Film{Id: 3402, Title: "Y", Year: 2001, Director: dir, ImagePath: "y.jpg"}
+		filmRepo := film.NewRepository(testPool)
+		for _, f := range []*film.Film{&x, &y} {
+			if err := filmRepo.InsertFilm(ictx, f); err != nil {
+				t.Fatalf("seeding film %d: %v", f.Id, err)
+			}
+		}
+
+		d, err := repo.ComposeDuel(ictx, x.Id, testPopularityWeight, testRatingWindow, testRecentOpponentWindow)
 		if err != nil {
 			t.Fatalf("ComposeDuel: %v", err)
 		}
 		if !IsValidUUID(t, d.Id.String()) {
 			t.Fatalf("got %v, want VERSION_7", d.Id.Version())
 		}
-		if d.FilmA.Id != a.Id {
-			t.Errorf("ComposeDuel FilmA = %d, want %d", d.FilmA.Id, a.Id)
+		if d.FilmA.Id != x.Id {
+			t.Errorf("ComposeDuel FilmA = %d, want %d", d.FilmA.Id, x.Id)
 		}
-		if d.FilmB.Id != b.Id {
-			t.Errorf("ComposeDuel FilmB = %d, want %d", d.FilmB.Id, b.Id)
+		if d.FilmB.Id != y.Id {
+			t.Errorf("ComposeDuel FilmB = %d, want %d", d.FilmB.Id, y.Id)
+		}
+	})
+
+	t.Run("ComposeDuel excludes an opponent faced within the recent window", func(t *testing.T) {
+		itx, err := testPool.Begin(ctx)
+		if err != nil {
+			t.Fatalf("begin: %v", err)
+		}
+		defer func() {
+			_ = itx.Rollback(ctx)
+		}()
+		ictx := database.InjectTx(ctx, itx)
+
+		dir := film.Director{Id: 613, Name: "Compose-exclude director"}
+		winner := film.Film{Id: 3601, Title: "Winner", Year: 2010, Director: dir, ImagePath: "w.jpg", Rating: 1400}
+		faced := film.Film{Id: 3602, Title: "Faced", Year: 2011, Director: dir, ImagePath: "f.jpg", Rating: 1400}
+		fresh := film.Film{Id: 3603, Title: "Fresh", Year: 2012, Director: dir, ImagePath: "r.jpg", Rating: 1400}
+		filmRepo := film.NewRepository(testPool)
+		for _, f := range []*film.Film{&winner, &faced, &fresh} {
+			if err := filmRepo.InsertFilm(ictx, f); err != nil {
+				t.Fatalf("seeding film %d: %v", f.Id, err)
+			}
+		}
+
+		d := duel.Duel{FilmA: &winner, FilmB: &faced}
+		if err := repo.Insert(ictx, &d); err != nil {
+			t.Fatalf("seeding duel: %v", err)
+		}
+
+		got, err := repo.ComposeDuel(ictx, winner.Id, testPopularityWeight, testRatingWindow, 20)
+		if err != nil {
+			t.Fatalf("ComposeDuel: %v", err)
+		}
+		if got.FilmB.Id != fresh.Id {
+			t.Fatalf("ComposeDuel picked opponent %d, want the not-yet-faced film %d", got.FilmB.Id, fresh.Id)
 		}
 	})
 
@@ -264,7 +368,9 @@ func TestRepository(t *testing.T) {
 		}
 
 		for range 15 {
-			d, err := repo.ComposeDuel(ictx, winner.Id, testPopularityWeight, testRatingWindow)
+			// recentOpponentWindow is 0 here so repeat picks of the only in-window
+			// film don't get excluded; that exclusion is covered by its own test.
+			d, err := repo.ComposeDuel(ictx, winner.Id, testPopularityWeight, testRatingWindow, 0)
 			if err != nil {
 				t.Fatalf("ComposeDuel: %v", err)
 			}
@@ -296,7 +402,7 @@ func TestRepository(t *testing.T) {
 			}
 		}
 
-		d, err := repo.ComposeDuel(ictx, outlier.Id, testPopularityWeight, testRatingWindow)
+		d, err := repo.ComposeDuel(ictx, outlier.Id, testPopularityWeight, testRatingWindow, testRecentOpponentWindow)
 		if err != nil {
 			t.Fatalf("ComposeDuel must still find an opponent for an outlier film: %v", err)
 		}
@@ -327,7 +433,7 @@ func TestRepository(t *testing.T) {
 			t.Fatalf("seeding lone film: %v", err)
 		}
 
-		_, err = repo.ComposeDuel(ictx, lone.Id, testPopularityWeight, testRatingWindow)
+		_, err = repo.ComposeDuel(ictx, lone.Id, testPopularityWeight, testRatingWindow, testRecentOpponentWindow)
 		if err == nil {
 			t.Fatal("got no error, want ErrNotEnoughFilms")
 		}

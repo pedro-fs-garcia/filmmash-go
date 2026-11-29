@@ -69,7 +69,7 @@ func TestFindCandidates(t *testing.T) {
 		far := &film.Film{Id: 4104, Title: "Far", Year: 2010, Rating: 5000}
 		seed(t, txCtx, dir, winner, near1, near2, far)
 
-		got, err := repo.FindCandidates(txCtx, int32(winner.Id), 1, 40, testWindow)
+		got, err := repo.FindCandidates(txCtx, int32(winner.Id), 1, 40, testWindow, testRecentOpponentWindow)
 		if err != nil {
 			t.Fatalf("FindCandidates: %v", err)
 		}
@@ -88,7 +88,7 @@ func TestFindCandidates(t *testing.T) {
 		pack3 := &film.Film{Id: 4205, Title: "Pack 3", Year: 2010, Rating: 1380}
 		seed(t, txCtx, dir, leader, rival, pack1, pack2, pack3)
 
-		got, err := repo.FindCandidates(txCtx, int32(leader.Id), 3, 40, testWindow)
+		got, err := repo.FindCandidates(txCtx, int32(leader.Id), 3, 40, testWindow, testRecentOpponentWindow)
 		if err != nil {
 			t.Fatalf("FindCandidates: %v", err)
 		}
@@ -103,7 +103,7 @@ func TestFindCandidates(t *testing.T) {
 		farther := &film.Film{Id: 4303, Title: "Farther", Year: 2010, Rating: 1300}
 		seed(t, txCtx, dir, outlier, closest, farther)
 
-		got, err := repo.FindCandidates(txCtx, int32(outlier.Id), 1, 40, testWindow)
+		got, err := repo.FindCandidates(txCtx, int32(outlier.Id), 1, 40, testWindow, testRecentOpponentWindow)
 		if err != nil {
 			t.Fatalf("FindCandidates: %v", err)
 		}
@@ -124,7 +124,7 @@ func TestFindCandidates(t *testing.T) {
 		}
 		seed(t, txCtx, dir, inWindow...)
 
-		got, err := repo.FindCandidates(txCtx, int32(winner.Id), 1, 3, testWindow)
+		got, err := repo.FindCandidates(txCtx, int32(winner.Id), 1, 3, testWindow, testRecentOpponentWindow)
 		if err != nil {
 			t.Fatalf("FindCandidates: %v", err)
 		}
@@ -143,7 +143,7 @@ func TestFindCandidates(t *testing.T) {
 			t.Fatalf("updating film stats: %v", err)
 		}
 
-		got, err := repo.FindCandidates(txCtx, int32(winner.Id), 1, 40, testWindow)
+		got, err := repo.FindCandidates(txCtx, int32(winner.Id), 1, 40, testWindow, testRecentOpponentWindow)
 		if err != nil {
 			t.Fatalf("FindCandidates: %v", err)
 		}
@@ -158,12 +158,57 @@ func TestFindCandidates(t *testing.T) {
 
 	t.Run("unknown winner returns no candidates", func(t *testing.T) {
 		txCtx, _ := newTx(t)
-		got, err := repo.FindCandidates(txCtx, 999999, 1, 40, testWindow)
+		got, err := repo.FindCandidates(txCtx, 999999, 1, 40, testWindow, testRecentOpponentWindow)
 		if err != nil {
 			t.Fatalf("FindCandidates: %v", err)
 		}
 		if len(got) != 0 {
 			t.Fatalf("got %d candidates for unknown winner, want 0", len(got))
 		}
+	})
+
+	t.Run("excludes opponents faced within the recent window", func(t *testing.T) {
+		txCtx, _ := newTx(t)
+		dir := film.Director{Id: 706, Name: "Recent director"}
+		winner := &film.Film{Id: 4601, Title: "Winner", Year: 2010, Rating: 1400}
+		faced := &film.Film{Id: 4602, Title: "Faced", Year: 2010, Rating: 1410}
+		fresh := &film.Film{Id: 4603, Title: "Fresh", Year: 2010, Rating: 1420}
+		seed(t, txCtx, dir, winner, faced, fresh)
+
+		d := duel.Duel{FilmA: winner, FilmB: faced}
+		if err := repo.Insert(txCtx, &d); err != nil {
+			t.Fatalf("seeding duel: %v", err)
+		}
+
+		got, err := repo.FindCandidates(txCtx, int32(winner.Id), 1, 40, testWindow, 20)
+		if err != nil {
+			t.Fatalf("FindCandidates: %v", err)
+		}
+		assertCandidates(t, got, fresh.Id)
+	})
+
+	t.Run("stops excluding an opponent once it falls outside the recent window", func(t *testing.T) {
+		txCtx, _ := newTx(t)
+		dir := film.Director{Id: 707, Name: "Window-edge director"}
+		winner := &film.Film{Id: 4701, Title: "Winner", Year: 2010, Rating: 1400}
+		faced := &film.Film{Id: 4702, Title: "Faced", Year: 2010, Rating: 1410}
+		filler := &film.Film{Id: 4703, Title: "Filler", Year: 2010, Rating: 1420}
+		seed(t, txCtx, dir, winner, faced, filler)
+
+		d1 := duel.Duel{FilmA: winner, FilmB: faced}
+		if err := repo.Insert(txCtx, &d1); err != nil {
+			t.Fatalf("seeding duel: %v", err)
+		}
+		d2 := duel.Duel{FilmA: winner, FilmB: filler}
+		if err := repo.Insert(txCtx, &d2); err != nil {
+			t.Fatalf("seeding duel: %v", err)
+		}
+
+		// Only the single most recent duel (vs filler) falls inside a window of 1.
+		got, err := repo.FindCandidates(txCtx, int32(winner.Id), 1, 40, testWindow, 1)
+		if err != nil {
+			t.Fatalf("FindCandidates: %v", err)
+		}
+		assertCandidates(t, got, faced.Id)
 	})
 }

@@ -27,12 +27,13 @@ type Config struct {
 
 	AppBaseURL string `env:"APP_BASE_URL" envDefault:"http://localhost"`
 
-	DuelRatingWindow         int32   `env:"DUEL_RATING_WINDOW"      envDefault:"350"`
-	DuelPopularityWeight     float64 `env:"DUEL_POPULARITY_WEIGHT"  envDefault:"0.0"`
-	MinCandidates            int16   `env:"MINIMUM_CANDIDATES"      envDefault:"10"`
-	MaxCandidates            int16   `env:"MAXIMUM_CANDIDATES"      envDefault:"40"`
-	DuelNewFilmBoost         float64 `env:"DUEL_NEW_FILM_BOOST"     envDefault:"1.0"`
-	DuelNewFilmDuelThreshold int16   `env:"DUEL_NEW_FILM_THRESHOLD" envDefault:"10"`
+	DuelRatingWindow         int32   `env:"DUEL_RATING_WINDOW"          envDefault:"350"`
+	DuelPopularityWeight     float64 `env:"DUEL_POPULARITY_WEIGHT"      envDefault:"0.0"`
+	MinCandidates            int16   `env:"MINIMUM_CANDIDATES"          envDefault:"10"`
+	MaxCandidates            int16   `env:"MAXIMUM_CANDIDATES"          envDefault:"40"`
+	DuelNewFilmBoost         float64 `env:"DUEL_NEW_FILM_BOOST"         envDefault:"1.0"`
+	DuelNewFilmDuelThreshold int16   `env:"DUEL_NEW_FILM_THRESHOLD"     envDefault:"10"`
+	DuelRecentOpponentWindow int32   `env:"DUEL_RECENT_OPPONENT_WINDOW" envDefault:"20"`
 
 	AESKey []byte
 }
@@ -61,6 +62,12 @@ func Load() *Config {
 		panic(fmt.Errorf(
 			"invalid duel config: MINIMUM_CANDIDATES (%d) must be > 0 and <= MAXIMUM_CANDIDATES (%d)",
 			cfg.MinCandidates, cfg.MaxCandidates,
+		))
+	}
+	if cfg.DuelRecentOpponentWindow < 20 {
+		panic(fmt.Errorf(
+			"invalid duel config: DUEL_RECENT_OPPONENT_WINDOW (%d) must be >= 20",
+			cfg.DuelRecentOpponentWindow,
 		))
 	}
 

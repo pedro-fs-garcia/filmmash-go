@@ -95,8 +95,8 @@ func (r *repository) GetDuelRatingsForUpdate(ctx context.Context, id uuid.UUID) 
 	return ratings, nil
 }
 
-func (r *repository) SelectRandomFilms(ctx context.Context) ([2]film.Film, error) {
-	rows, err := r.queries(ctx).SelectRandomFilms(ctx)
+func (r *repository) SelectRandomFilms(ctx context.Context, recentOpponentWindow int32) ([2]film.Film, error) {
+	rows, err := r.queries(ctx).SelectRandomFilms(ctx, recentOpponentWindow)
 	if err != nil {
 		return [2]film.Film{}, parseDBError("querying random films", err)
 	}
@@ -116,12 +116,14 @@ func (r *repository) FindCandidates(
 	id int32, minCandidates,
 	maxCandidates int16,
 	ratingWindow float64,
+	recentOpponentWindow int32,
 ) ([]Candidate, error) {
 	rows, err := r.queries(ctx).FindCandidates(ctx, dbgen.FindCandidatesParams{
-		WinnerID:      id,
-		MinCandidates: int32(minCandidates),
-		MaxCandidates: int32(maxCandidates),
-		RatingWindow:  ratingWindow,
+		WinnerID:             id,
+		MinCandidates:        int32(minCandidates),
+		MaxCandidates:        int32(maxCandidates),
+		RatingWindow:         ratingWindow,
+		RecentOpponentWindow: recentOpponentWindow,
 	})
 	if err != nil {
 		return nil, database.ParseDBError(fmt.Sprintf("querying for candidates to film %d", id), err)
@@ -193,11 +195,13 @@ func (r *repository) ComposeDuel(
 	winnerId int,
 	popularityWeight float64,
 	ratingWindow int32,
+	recentOpponentWindow int32,
 ) (Duel, error) {
 	row, err := r.queries(ctx).ComposeDuel(ctx, dbgen.ComposeDuelParams{
-		WinnerID:         int32(winnerId),
-		RatingWindow:     float64(ratingWindow),
-		PopularityWeight: popularityWeight,
+		WinnerID:             int32(winnerId),
+		RatingWindow:         float64(ratingWindow),
+		PopularityWeight:     popularityWeight,
+		RecentOpponentWindow: recentOpponentWindow,
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

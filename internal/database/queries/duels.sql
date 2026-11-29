@@ -24,25 +24,57 @@ ORDER BY films.id
 FOR UPDATE;
 
 -- name: SelectRandomFilms :many
-SELECT films.id, films.title, films.title_pt_br, films.release_year, films.image_path, films.rating,
-    directors.id AS director_id, directors.name AS director_name
-FROM films
-JOIN directors ON films.director_id = directors.id
-ORDER BY RANDOM() LIMIT 2;
+WITH film_a AS (
+    SELECT films.id, films.title, films.title_pt_br, films.release_year, films.image_path, films.rating,
+        directors.id AS director_id, directors.name AS director_name
+    FROM films
+    JOIN directors ON films.director_id = directors.id
+    ORDER BY RANDOM() LIMIT 1
+),
+recent_opponents AS (
+    -- Last N opponents film_a has already faced, so film_b avoids repeating them.
+    SELECT CASE WHEN duels.film_a_id = film_a.id THEN duels.film_b_id ELSE duels.film_a_id END AS opponent_id
+    FROM duels, film_a
+    WHERE duels.film_a_id = film_a.id OR duels.film_b_id = film_a.id
+    ORDER BY duels.id DESC
+    LIMIT sqlc.arg(recent_opponent_window)::int
+),
+film_b AS (
+    SELECT films.id, films.title, films.title_pt_br, films.release_year, films.image_path, films.rating,
+        directors.id AS director_id, directors.name AS director_name
+    FROM films
+    JOIN directors ON films.director_id = directors.id, film_a
+    WHERE films.id <> film_a.id
+        AND films.id NOT IN (SELECT opponent_id FROM recent_opponents)
+    ORDER BY RANDOM() LIMIT 1
+)
+SELECT * FROM film_a
+UNION ALL
+SELECT * FROM film_b;
 
 -- name: ComposeDuel :one
 WITH winner AS (
     SELECT rating FROM films WHERE films.id = sqlc.arg(winner_id)
 ),
+recent_opponents AS (
+    -- Last N opponents the winner has already faced, excluded below so they are not repeated.
+    SELECT CASE WHEN duels.film_a_id = sqlc.arg(winner_id) THEN duels.film_b_id ELSE duels.film_a_id END AS opponent_id
+    FROM duels
+    WHERE duels.film_a_id = sqlc.arg(winner_id) OR duels.film_b_id = sqlc.arg(winner_id)
+    ORDER BY duels.id DESC
+    LIMIT sqlc.arg(recent_opponent_window)::int
+),
 in_window AS (
     SELECT films.id, films.popularity FROM films, winner
     WHERE films.id <> sqlc.arg(winner_id)
+        AND films.id NOT IN (SELECT opponent_id FROM recent_opponents)
         AND films.rating BETWEEN winner.rating - sqlc.arg(rating_window)::float
             AND winner.rating + sqlc.arg(rating_window)::float
 ),
 closest AS (
     SELECT films.id, films.popularity FROM films, winner
     WHERE films.id <> sqlc.arg(winner_id)
+        AND films.id NOT IN (SELECT opponent_id FROM recent_opponents)
     ORDER BY ABS(films.rating - winner.rating) LIMIT 40
 ),
 random_id AS (
@@ -82,12 +114,21 @@ JOIN films fb ON fb.id = i.film_b_id JOIN directors db ON db.id = fb.director_id
 WITH winner AS (
     SELECT rating FROM films WHERE films.id = sqlc.arg(winner_id)
 ),
+recent_opponents AS (
+    -- Last N opponents the winner has already faced, excluded below so they are not repeated.
+    SELECT CASE WHEN duels.film_a_id = sqlc.arg(winner_id) THEN duels.film_b_id ELSE duels.film_a_id END AS opponent_id
+    FROM duels
+    WHERE duels.film_a_id = sqlc.arg(winner_id) OR duels.film_b_id = sqlc.arg(winner_id)
+    ORDER BY duels.id DESC
+    LIMIT sqlc.arg(recent_opponent_window)::int
+),
 closest AS (
     SELECT films.id, films.popularity, films.duel_count, films.created_at,
         ABS(films.rating - winner.rating) <= sqlc.arg(rating_window)::float AS in_window,
         ABS(films.rating - winner.rating) AS rating_distance
     FROM films, winner
     WHERE films.id <> sqlc.arg(winner_id)
+        AND films.id NOT IN (SELECT opponent_id FROM recent_opponents)
     ORDER BY ABS(films.rating - winner.rating)
     LIMIT sqlc.arg(max_candidates)::int
 )

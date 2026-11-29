@@ -16,15 +16,25 @@ const composeDuel = `-- name: ComposeDuel :one
 WITH winner AS (
     SELECT rating FROM films WHERE films.id = $1
 ),
+recent_opponents AS (
+    -- Last N opponents the winner has already faced, excluded below so they are not repeated.
+    SELECT CASE WHEN duels.film_a_id = $1 THEN duels.film_b_id ELSE duels.film_a_id END AS opponent_id
+    FROM duels
+    WHERE duels.film_a_id = $1 OR duels.film_b_id = $1
+    ORDER BY duels.id DESC
+    LIMIT $2::int
+),
 in_window AS (
     SELECT films.id, films.popularity FROM films, winner
     WHERE films.id <> $1
-        AND films.rating BETWEEN winner.rating - $2::float
-            AND winner.rating + $2::float
+        AND films.id NOT IN (SELECT opponent_id FROM recent_opponents)
+        AND films.rating BETWEEN winner.rating - $3::float
+            AND winner.rating + $3::float
 ),
 closest AS (
     SELECT films.id, films.popularity FROM films, winner
     WHERE films.id <> $1
+        AND films.id NOT IN (SELECT opponent_id FROM recent_opponents)
     ORDER BY ABS(films.rating - winner.rating) LIMIT 40
 ),
 random_id AS (
@@ -39,7 +49,7 @@ random_id AS (
         WHERE NOT EXISTS (SELECT 1 FROM in_window)
     ) AS candidates
     ORDER BY -LN(1.0 - RANDOM())
-        / (1.0 + candidates.popularity * $3::float)
+        / (1.0 + candidates.popularity * $4::float)
     LIMIT 1
 ),
 inserted_duel AS (
@@ -62,9 +72,10 @@ JOIN films fb ON fb.id = i.film_b_id JOIN directors db ON db.id = fb.director_id
 `
 
 type ComposeDuelParams struct {
-	WinnerID         int32
-	RatingWindow     float64
-	PopularityWeight float64
+	WinnerID             int32
+	RecentOpponentWindow int32
+	RatingWindow         float64
+	PopularityWeight     float64
 }
 
 type ComposeDuelRow struct {
@@ -88,7 +99,12 @@ type ComposeDuelRow struct {
 }
 
 func (q *Queries) ComposeDuel(ctx context.Context, arg ComposeDuelParams) (ComposeDuelRow, error) {
-	row := q.db.QueryRow(ctx, composeDuel, arg.WinnerID, arg.RatingWindow, arg.PopularityWeight)
+	row := q.db.QueryRow(ctx, composeDuel,
+		arg.WinnerID,
+		arg.RecentOpponentWindow,
+		arg.RatingWindow,
+		arg.PopularityWeight,
+	)
 	var i ComposeDuelRow
 	err := row.Scan(
 		&i.DuelID,
@@ -198,14 +214,23 @@ const findCandidates = `-- name: FindCandidates :many
 WITH winner AS (
     SELECT rating FROM films WHERE films.id = $2
 ),
+recent_opponents AS (
+    -- Last N opponents the winner has already faced, excluded below so they are not repeated.
+    SELECT CASE WHEN duels.film_a_id = $2 THEN duels.film_b_id ELSE duels.film_a_id END AS opponent_id
+    FROM duels
+    WHERE duels.film_a_id = $2 OR duels.film_b_id = $2
+    ORDER BY duels.id DESC
+    LIMIT $3::int
+),
 closest AS (
     SELECT films.id, films.popularity, films.duel_count, films.created_at,
-        ABS(films.rating - winner.rating) <= $3::float AS in_window,
+        ABS(films.rating - winner.rating) <= $4::float AS in_window,
         ABS(films.rating - winner.rating) AS rating_distance
     FROM films, winner
     WHERE films.id <> $2
+        AND films.id NOT IN (SELECT opponent_id FROM recent_opponents)
     ORDER BY ABS(films.rating - winner.rating)
-    LIMIT $4::int
+    LIMIT $5::int
 )
 SELECT id, popularity, duel_count, created_at FROM closest
 ORDER BY rating_distance
@@ -216,10 +241,11 @@ LIMIT GREATEST(
 `
 
 type FindCandidatesParams struct {
-	MinCandidates int32
-	WinnerID      int32
-	RatingWindow  float64
-	MaxCandidates int32
+	MinCandidates        int32
+	WinnerID             int32
+	RecentOpponentWindow int32
+	RatingWindow         float64
+	MaxCandidates        int32
 }
 
 type FindCandidatesRow struct {
@@ -233,6 +259,7 @@ func (q *Queries) FindCandidates(ctx context.Context, arg FindCandidatesParams) 
 	rows, err := q.db.Query(ctx, findCandidates,
 		arg.MinCandidates,
 		arg.WinnerID,
+		arg.RecentOpponentWindow,
 		arg.RatingWindow,
 		arg.MaxCandidates,
 	)
@@ -366,11 +393,33 @@ func (q *Queries) InsertDuel(ctx context.Context, arg InsertDuelParams) (uuid.UU
 }
 
 const selectRandomFilms = `-- name: SelectRandomFilms :many
-SELECT films.id, films.title, films.title_pt_br, films.release_year, films.image_path, films.rating,
-    directors.id AS director_id, directors.name AS director_name
-FROM films
-JOIN directors ON films.director_id = directors.id
-ORDER BY RANDOM() LIMIT 2
+WITH film_a AS (
+    SELECT films.id, films.title, films.title_pt_br, films.release_year, films.image_path, films.rating,
+        directors.id AS director_id, directors.name AS director_name
+    FROM films
+    JOIN directors ON films.director_id = directors.id
+    ORDER BY RANDOM() LIMIT 1
+),
+recent_opponents AS (
+    -- Last N opponents film_a has already faced, so film_b avoids repeating them.
+    SELECT CASE WHEN duels.film_a_id = film_a.id THEN duels.film_b_id ELSE duels.film_a_id END AS opponent_id
+    FROM duels, film_a
+    WHERE duels.film_a_id = film_a.id OR duels.film_b_id = film_a.id
+    ORDER BY duels.id DESC
+    LIMIT $1::int
+),
+film_b AS (
+    SELECT films.id, films.title, films.title_pt_br, films.release_year, films.image_path, films.rating,
+        directors.id AS director_id, directors.name AS director_name
+    FROM films
+    JOIN directors ON films.director_id = directors.id, film_a
+    WHERE films.id <> film_a.id
+        AND films.id NOT IN (SELECT opponent_id FROM recent_opponents)
+    ORDER BY RANDOM() LIMIT 1
+)
+SELECT id, title, title_pt_br, release_year, image_path, rating, director_id, director_name FROM film_a
+UNION ALL
+SELECT id, title, title_pt_br, release_year, image_path, rating, director_id, director_name FROM film_b
 `
 
 type SelectRandomFilmsRow struct {
@@ -384,8 +433,8 @@ type SelectRandomFilmsRow struct {
 	DirectorName string
 }
 
-func (q *Queries) SelectRandomFilms(ctx context.Context) ([]SelectRandomFilmsRow, error) {
-	rows, err := q.db.Query(ctx, selectRandomFilms)
+func (q *Queries) SelectRandomFilms(ctx context.Context, recentOpponentWindow int32) ([]SelectRandomFilmsRow, error) {
+	rows, err := q.db.Query(ctx, selectRandomFilms, recentOpponentWindow)
 	if err != nil {
 		return nil, err
 	}
